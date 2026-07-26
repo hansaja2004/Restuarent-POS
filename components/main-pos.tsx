@@ -31,20 +31,20 @@ import {
   writeToWebSerial,
   printHTMLReceipt,
 } from '@/lib/escpos';
-import { createFullOrder, deleteOrder } from '@/app/actions/orders';
+import { createFullOrder, deleteOrder, recordCashDrop } from '@/app/actions/orders';
 import { toggleProductAvailability } from '@/app/actions/products';
 import { printToNetworkPrinter } from '@/app/actions/settings';
 import { getCustomerByPhone, createCustomer, searchCustomers } from '@/app/actions/customers';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
-type Session = { userId: number; role: string; username: string };
+type Session = { userid: string; role: string; username: string };
 
 type Product = {
-  id: number;
+  id: string;
   name: string;
   price: string;
-  categoryId: number;
+  categoryid: string;
   imageUrl: string | null;
   smallPrice?: string | null;
   mediumPrice?: string | null;
@@ -52,11 +52,11 @@ type Product = {
   isAvailable?: boolean;
 };
 
-type Category = { id: number; name: string };
+type Category = { id: string; name: string };
 
 type CartItem = {
   id: string; // `${productId}-${size}`
-  productId: number;
+  productid: string;
   name: string;
   price: number;
   quantity: number;
@@ -117,6 +117,23 @@ const persistOrders = (orders: SavedOrder[]) => {
 
 // ── Main Component ─────────────────────────────────────────────────────────────
 
+function ClockDisplay() {
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
+  useEffect(() => {
+    setCurrentTime(new Date());
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  if (!currentTime) return null;
+  return (
+    <div className="hidden sm:flex text-xs text-gray-500 dark:text-gray-400 font-semibold bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 px-3 py-1.5 rounded-lg items-center gap-1.5">
+      <Clock size={14} className="text-teal-600" />
+      {currentTime.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}
+    </div>
+  );
+}
+
 export default function MainPos({
   products,
   categories,
@@ -151,12 +168,8 @@ export default function MainPos({
   }, [products]);
 
   // ── Clock ────────────────────────────────────────────────────────────────────
-  const [currentTime, setCurrentTime] = useState<Date | null>(null);
-  useEffect(() => {
-    setCurrentTime(new Date());
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  // Clock state extracted to ClockDisplay component to prevent full re-renders
+
 
   // ── Tabs ─────────────────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState<'New' | 'Unpaid' | 'History'>('New');
@@ -285,6 +298,28 @@ export default function MainPos({
     }
   };
 
+  const handleCashDropSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amount = parseFloat(cashDropAmount);
+    if (isNaN(amount) || amount <= 0) {
+      alert('Please enter a valid amount.');
+      return;
+    }
+    setIsSubmittingCashDrop(true);
+    const res = await recordCashDrop(amount, cashDropReason);
+    setIsSubmittingCashDrop(false);
+    
+    if (res.error) {
+      alert(res.error);
+    } else {
+      setShowCashDropModal(false);
+      setCashDropAmount('');
+      alert(`Successfully recorded a cash drop of Rs. ${amount.toFixed(2)}`);
+      // Optional: Kick drawer for them to remove cash
+      handleKickDrawer();
+    }
+  };
+
   // ── Menu & Search ─────────────────────────────────────────────────────────────
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
@@ -305,7 +340,7 @@ export default function MainPos({
   const [customerPhoneInput, setCustomerPhoneInput] = useState('');
   const [customerNameInput, setCustomerNameInput] = useState('');
   const [customerEmailInput, setCustomerEmailInput] = useState('');
-  const [selectedCustomer, setSelectedCustomer] = useState<{ id: number; name: string | null; phone: string; email: string | null } | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<{ id: string; name: string | null; phone: string; email: string | null } | null>(null);
   const [customerSearchMsg, setCustomerSearchMsg] = useState('');
   const [isCustomerLoading, setIsCustomerLoading] = useState(false);
   const [customerSuggestions, setCustomerSuggestions] = useState<any[]>([]);
@@ -647,6 +682,12 @@ export default function MainPos({
     name: '', phone: '', reason: '', pin: '', amount: '', method: 'Cash'
   });
 
+  // Cash Drop State
+  const [showCashDropModal, setShowCashDropModal] = useState(false);
+  const [cashDropAmount, setCashDropAmount] = useState('');
+  const [cashDropReason, setCashDropReason] = useState('Bank Deposit');
+  const [isSubmittingCashDrop, setIsSubmittingCashDrop] = useState(false);
+
   const initiateRefund = (order: SavedOrder) => {
     setSelectedRefundOrder(order);
     setShowRefundModal(true);
@@ -710,7 +751,7 @@ export default function MainPos({
       });
     }
     const existing: RefundLog[] = JSON.parse(localStorage.getItem(REFUNDS_KEY) || '[]');
-    localStorage.setItem(REFUNDS_KEY, JSON.stringify([log, ...existing]));
+    localStorage.setItem(REFUNDS_KEY, JSON.stringify([log, ...existing].slice(0, 100)));
 
     // We only mark the order as fully 'Refunded' locally if the refund amount equals total, otherwise leave as Paid?
     // Let's mark it as Refunded so it shows up differently.
@@ -792,14 +833,14 @@ export default function MainPos({
     `px-3 py-1.5 text-sm font-semibold rounded-lg transition-all flex items-center gap-1.5 ${
       activeTab === tab
         ? 'bg-teal-600 text-white shadow'
-        : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'
+        : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800'
     }`;
 
-  const catBtn = (id: number | null) =>
+  const catBtn = (id: string | null) =>
     `px-4 py-2 rounded-full text-sm font-semibold transition-all w-32 min-w-[128px] shrink-0 truncate text-center ${
       selectedCategory === id
         ? 'bg-teal-600 text-white shadow-md'
-        : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+        : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-800'
     }`;
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -907,13 +948,13 @@ export default function MainPos({
   }, [showCheckout, showRefundModal, selectedProductForSize, cart.length, setActiveTab, totalGiven, finalTotal, isProcessingPayment, paymentSplits]);
 
   return (
-    <div className="flex-1 flex h-screen overflow-hidden bg-gray-50">
+    <div className="flex-1 flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-900">
       {/* ── Left Section (Top Bar + Main Content) ── */}
       <div className="flex-1 flex flex-col h-full overflow-hidden">
         {/* ── Top Bar ── */}
-        <div className="flex flex-col bg-white shadow-sm z-10 relative border-b border-gray-200">
+        <div className="flex flex-col bg-white dark:bg-gray-900 shadow-sm z-10 relative border-b border-gray-200 dark:border-gray-800">
         {/* Action Controls Row */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-gray-100">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-gray-100 dark:border-gray-800">
           {/* Tab switcher */}
           <div className="flex gap-1.5">
             <button className={tabBtn('New')} onClick={() => setActiveTab('New')}>
@@ -935,12 +976,7 @@ export default function MainPos({
           {/* Right controls */}
           <div className="flex items-center gap-3 flex-wrap">
             {/* Clock */}
-            {currentTime && (
-              <div className="hidden sm:flex text-xs text-gray-500 font-semibold bg-gray-50 border border-gray-200 px-3 py-1.5 rounded-lg items-center gap-1.5">
-                <Clock size={14} className="text-teal-600" />
-                {currentTime.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}
-              </div>
-            )}
+            <ClockDisplay />
 
             {/* Drawer button */}
             <button
@@ -957,7 +993,7 @@ export default function MainPos({
                 ref={searchInputRef}
                 type="text"
                 placeholder="Search menu (F8)…"
-                className="pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-200 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-teal-500 w-44"
+                className="pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500 w-44"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -966,12 +1002,12 @@ export default function MainPos({
         </div>
 
         {/* Category pills Row (Chip Carousel) */}
-        <div className="relative flex items-center bg-gray-50/50 group">
+        <div className="relative flex items-center bg-gray-50 dark:bg-gray-900/50 group">
           <button 
             onClick={() => scrollCategories('left')} 
             className="absolute left-0 z-10 p-1.5 bg-gradient-to-r from-gray-100 via-gray-50 to-transparent hover:text-teal-600 h-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
           >
-            <div className="bg-white shadow-sm border border-gray-200 rounded-full p-1">
+            <div className="bg-white dark:bg-gray-900 shadow-sm border border-gray-200 dark:border-gray-800 rounded-full p-1">
               <ChevronLeft size={16} />
             </div>
           </button>
@@ -1000,7 +1036,7 @@ export default function MainPos({
             onClick={() => scrollCategories('right')} 
             className="absolute right-0 z-10 p-1.5 bg-gradient-to-l from-gray-100 via-gray-50 to-transparent hover:text-teal-600 h-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
           >
-            <div className="bg-white shadow-sm border border-gray-200 rounded-full p-1">
+            <div className="bg-white dark:bg-gray-900 shadow-sm border border-gray-200 dark:border-gray-800 rounded-full p-1">
               <ChevronRight size={16} />
             </div>
           </button>
@@ -1022,7 +1058,7 @@ export default function MainPos({
                 <div
                   key={product.id}
                   onClick={() => product.isAvailable !== false && handleProductClick(product)}
-                  className={`relative bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm transition-all text-left focus:outline-none ${
+                  className={`relative bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden shadow-sm transition-all text-left focus:outline-none ${
                     product.isAvailable !== false
                       ? 'hover:shadow-md hover:-translate-y-0.5 cursor-pointer focus-within:ring-2 focus-within:ring-teal-500'
                       : 'opacity-50 grayscale cursor-not-allowed'
@@ -1045,7 +1081,7 @@ export default function MainPos({
                       });
                     }}
                     className={`absolute top-2 right-2 px-2 py-1 rounded-full z-10 text-[9px] font-bold uppercase shadow-sm transition-colors ${
-                      product.isAvailable !== false ? 'bg-white/90 text-gray-400 hover:text-red-500 hover:bg-white' : 'bg-red-500 text-white hover:bg-red-600'
+                      product.isAvailable !== false ? 'bg-white dark:bg-gray-900/90 text-gray-400 hover:text-red-500 hover:bg-white dark:bg-gray-900' : 'bg-red-500 text-white hover:bg-red-600'
                     }`}
                   >
                     {product.isAvailable !== false ? 'Mark Out' : 'Out of Stock'}
@@ -1067,7 +1103,7 @@ export default function MainPos({
                     </div>
                   )}
                   <div className="p-3">
-                    <p className="font-semibold text-sm text-gray-900 leading-tight">{product.name}</p>
+                    <p className="font-semibold text-sm text-gray-900 dark:text-gray-100 leading-tight">{product.name}</p>
                     {product.smallPrice || product.mediumPrice || product.largePrice ? (
                       <div className="flex flex-wrap gap-1.5 mt-2 text-xs font-bold">
                         {product.smallPrice && <span className="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100">S: Rs.{parseFloat(product.smallPrice).toFixed(0)}</span>}
@@ -1105,11 +1141,11 @@ export default function MainPos({
                   .map((order) => (
                     <div
                       key={order.id}
-                      className="bg-white rounded-xl border border-amber-200 p-4 flex justify-between items-center shadow-sm"
+                      className="bg-white dark:bg-gray-900 rounded-xl border border-amber-200 p-4 flex justify-between items-center shadow-sm"
                     >
                       <div>
-                        <h3 className="font-bold text-gray-900">{order.orderNumber}</h3>
-                        <p className="text-sm text-gray-500 mt-0.5">
+                        <h3 className="font-bold text-gray-900 dark:text-gray-100">{order.orderNumber}</h3>
+                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
                           {order.type} • {new Date(order.timestamp).toLocaleTimeString()}
                         </p>
                         {order.customerName && (
@@ -1117,7 +1153,7 @@ export default function MainPos({
                             Customer: {order.customerName}
                           </p>
                         )}
-                        <p className="text-sm text-gray-700 mt-2 font-medium">
+                        <p className="text-sm text-gray-700 dark:text-gray-300 mt-2 font-medium">
                           {order.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}
                         </p>
                       </div>
@@ -1140,10 +1176,10 @@ export default function MainPos({
           {activeTab === 'History' && (
             <div className="max-w-3xl mx-auto space-y-4">
               {/* Export header */}
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white rounded-xl border border-gray-200 p-4 shadow-sm gap-3">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-4 shadow-sm gap-3">
                 <div>
-                  <h2 className="font-bold text-gray-900">Order History Logs</h2>
-                  <p className="text-xs text-gray-500 mt-0.5">
+                  <h2 className="font-bold text-gray-900 dark:text-gray-100">Order History Logs</h2>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                     View, reprint, or export today's paid transactions to Excel.
                   </p>
                 </div>
@@ -1153,7 +1189,7 @@ export default function MainPos({
                     placeholder="Search ORD-XXXX..."
                     value={historySearch}
                     onChange={(e) => setHistorySearch(e.target.value)}
-                    className="flex-1 sm:flex-none border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    className="flex-1 sm:flex-none border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
                   />
                   <button
                     onClick={exportToExcel}
@@ -1175,14 +1211,14 @@ export default function MainPos({
                   .map((order) => (
                     <div
                       key={order.id}
-                      className={`bg-white rounded-xl border p-4 flex justify-between items-center shadow-sm ${
+                      className={`bg-white dark:bg-gray-900 rounded-xl border p-4 flex justify-between items-center shadow-sm ${
                         order.status === 'Refunded'
                           ? 'border-red-200 bg-red-50/50 opacity-80'
-                          : 'border-gray-200'
+                          : 'border-gray-200 dark:border-gray-800'
                       }`}
                     >
                       <div className="flex-1">
-                        <h3 className="font-bold text-gray-900 flex items-center gap-2">
+                        <h3 className="font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                           {order.orderNumber}
                           {order.status === 'Refunded' && (
                             <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
@@ -1190,7 +1226,7 @@ export default function MainPos({
                             </span>
                           )}
                         </h3>
-                        <p className="text-xs text-gray-500 mt-0.5">
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                           {order.type}   {order.paymentMethod?.replace(/\|/g, ', ')}  {' '}
                           {new Date(order.timestamp).toLocaleString()}
                         </p>
@@ -1199,7 +1235,7 @@ export default function MainPos({
                             Customer: {order.customerName}
                           </p>
                         )}
-                        <p className="text-sm text-gray-700 mt-2">
+                        <p className="text-sm text-gray-700 dark:text-gray-300 mt-2">
                           {order.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}
                         </p>
                       </div>
@@ -1216,7 +1252,7 @@ export default function MainPos({
                         <div className="flex gap-2">
                           <button
                             onClick={() => handleReprint(order)}
-                            className="flex items-center gap-1 text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold px-3 py-1.5 rounded-lg transition-all"
+                            className="flex items-center gap-1 text-xs bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold px-3 py-1.5 rounded-lg transition-all"
                           >
                             <Printer size={12} /> Reprint
                           </button>
@@ -1262,11 +1298,11 @@ export default function MainPos({
 
       {/* ── Cart Sidebar (New Order only) ── */}
       {activeTab === 'New' && (
-        <div className="w-88 shrink-0 bg-white border-l border-gray-200 flex flex-col shadow-xl z-20" style={{ width: '360px' }}>
+        <div className="w-88 shrink-0 bg-white dark:bg-gray-900 border-l border-gray-200 dark:border-gray-800 flex flex-col shadow-xl z-20" style={{ width: '360px' }}>
             {/* Cart header */}
-            <div className="p-4 border-b border-gray-200 flex flex-col gap-3">
+            <div className="p-4 border-b border-gray-200 dark:border-gray-800 flex flex-col gap-3">
               <div className="flex items-center justify-between">
-                <h2 className="font-bold text-gray-900 text-lg">Current Order</h2>
+                <h2 className="font-bold text-gray-900 dark:text-gray-100 text-lg">Current Order</h2>
                 {cart.length > 0 && (
                   <button id="clear-cart-btn" onClick={() => { 
                     if (window.confirm('Clear cart?')) {
@@ -1310,14 +1346,14 @@ export default function MainPos({
 
             {/* Options (shows when items in cart) */}
             {cart.length > 0 && typeScEnabled && (
-              <div className="px-4 py-2 border-b border-gray-100 bg-gray-50 flex flex-col gap-2">
+              <div className="px-4 py-2 border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 flex flex-col gap-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-gray-600">Apply Service Charge</span>
+                  <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">Apply Service Charge</span>
                   <input
                     type="checkbox"
                     checked={applyServiceCharge}
                     onChange={(e) => setApplyServiceCharge(e.target.checked)}
-                    className="rounded border-gray-300 text-teal-600 focus:ring-teal-500"
+                    className="rounded border-gray-300 dark:border-gray-700 text-teal-600 focus:ring-teal-500"
                   />
                 </div>
               </div>
@@ -1325,10 +1361,10 @@ export default function MainPos({
 
             {/* Customer Section */}
             {cart.length > 0 && (
-              <div className="px-4 py-3 border-b border-gray-100 bg-gray-50/50">
-                <div className="flex flex-col gap-2 p-3 bg-white border border-gray-200 rounded-xl shadow-sm">
+              <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-900/50">
+                <div className="flex flex-col gap-2 p-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-sm">
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
                       <User size={14} className="text-gray-400" /> Customer Lookup
                     </span>
                     {selectedCustomer && (
@@ -1377,7 +1413,7 @@ export default function MainPos({
                                 setFocusedSuggestionIndex(-1);
                               }
                             }}
-                            className="w-full pl-8 pr-2 py-1.5 border border-gray-300 rounded-lg text-xs font-medium focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all bg-white"
+                            className="w-full pl-8 pr-2 py-1.5 border border-gray-300 dark:border-gray-700 rounded-lg text-xs font-medium focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all bg-white dark:bg-gray-900"
                           />
                           <Phone size={12} className="absolute left-2.5 top-2.5 text-gray-400" />
                         </div>
@@ -1390,7 +1426,7 @@ export default function MainPos({
                         </button>
 
                         {showSuggestions && customerSuggestions.length > 0 && (
-                          <div className="absolute top-full left-0 mt-1 w-full bg-white border border-gray-200 shadow-xl rounded-lg overflow-hidden z-50">
+                          <div className="absolute top-full left-0 mt-1 w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-xl rounded-lg overflow-hidden z-50">
                             {customerSuggestions.map((c, index) => (
                               <button
                                 key={c.id}
@@ -1401,12 +1437,12 @@ export default function MainPos({
                                   setCustomerSearchMsg('');
                                   setFocusedSuggestionIndex(-1);
                                 }}
-                                className={`w-full text-left px-3 py-2 text-xs flex flex-col border-b border-gray-100 last:border-0 transition-colors ${
-                                  focusedSuggestionIndex === index ? 'bg-teal-50' : 'hover:bg-teal-50 bg-white'
+                                className={`w-full text-left px-3 py-2 text-xs flex flex-col border-b border-gray-100 dark:border-gray-800 last:border-0 transition-colors ${
+                                  focusedSuggestionIndex === index ? 'bg-teal-50 dark:bg-teal-900/30' : 'hover:bg-teal-50 dark:bg-teal-900/30 bg-white dark:bg-gray-900'
                                 }`}
                               >
-                                <span className="font-bold text-gray-800">{c.phone}</span>
-                                {c.name && <span className="text-[10px] text-gray-500">{c.name}</span>}
+                                <span className="font-bold text-gray-800 dark:text-gray-200">{c.phone}</span>
+                                {c.name && <span className="text-[10px] text-gray-500 dark:text-gray-400">{c.name}</span>}
                               </button>
                             ))}
                           </div>
@@ -1414,17 +1450,17 @@ export default function MainPos({
                       </div>
                       {customerSearchMsg && <p className="text-[10px] font-medium text-amber-600">{customerSearchMsg}</p>}
                       {customerSearchMsg.includes('Not found') && (
-                        <div className="flex flex-col gap-2 mt-1 p-2.5 bg-gray-50 rounded-lg border border-gray-200">
-                          <span className="text-[10px] font-bold text-gray-600 uppercase tracking-wider">New Customer</span>
+                        <div className="flex flex-col gap-2 mt-1 p-2.5 bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800">
+                          <span className="text-[10px] font-bold text-gray-600 dark:text-gray-400 uppercase tracking-wider">New Customer</span>
                           <input 
                             type="text" placeholder="Name (Optional)" value={customerNameInput}
                             onChange={(e) => setCustomerNameInput(e.target.value)}
-                            className="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
+                            className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-700 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
                           />
                           <input 
                             type="email" placeholder="Email (Optional)" value={customerEmailInput}
                             onChange={(e) => setCustomerEmailInput(e.target.value)}
-                            className="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
+                            className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-700 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
                           />
                           <button 
                             onClick={handleCustomerRegister}
@@ -1435,14 +1471,14 @@ export default function MainPos({
                       )}
                     </div>
                   ) : (
-                    <div className="bg-teal-50 border border-teal-200 rounded-lg p-2.5 flex items-start justify-between">
+                    <div className="bg-teal-50 dark:bg-teal-900/30 border border-teal-200 rounded-lg p-2.5 flex items-start justify-between">
                       <div className="flex flex-col">
                         <span className="text-sm font-black text-teal-900">{selectedCustomer.name || 'Guest'}</span>
-                        <span className="text-xs font-medium text-teal-700 flex items-center gap-1 mt-0.5">
+                        <span className="text-xs font-medium text-teal-700 dark:text-teal-400 flex items-center gap-1 mt-0.5">
                           <Phone size={10} /> {selectedCustomer.phone}
                         </span>
                         {config.enableCustomerDiscount && config.customerDiscountAmount && (
-                          <span className="text-[10px] font-bold text-teal-600 mt-1.5 bg-teal-100 w-fit px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] font-bold text-teal-600 mt-1.5 bg-teal-100 dark:bg-teal-900/50 w-fit px-1.5 py-0.5 rounded">
                             - Rs. {config.customerDiscountAmount} Discount
                           </span>
                         )}
@@ -1468,7 +1504,7 @@ export default function MainPos({
                 cart.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center gap-3 bg-gray-50 rounded-xl p-3 border border-gray-100"
+                    className="flex items-center gap-3 bg-gray-50 dark:bg-gray-900 rounded-xl p-3 border border-gray-100 dark:border-gray-800"
                   >
                     {item.imageUrl ? (
                       <img
@@ -1482,22 +1518,22 @@ export default function MainPos({
                       </div>
                     )}
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm text-gray-900 truncate">{item.name}</p>
+                      <p className="font-semibold text-sm text-gray-900 dark:text-gray-100 truncate">{item.name}</p>
                       <p className="text-teal-600 font-bold text-xs mt-0.5">
                         Rs. {item.price.toFixed(2)}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 bg-white rounded-full px-2 py-1 border border-gray-200 shadow-sm">
+                    <div className="flex items-center gap-2 bg-white dark:bg-gray-900 rounded-full px-2 py-1 border border-gray-200 dark:border-gray-800 shadow-sm">
                       <button
                         onClick={() => updateQty(item.id, -1)}
-                        className="text-gray-500 hover:text-red-500 transition-colors"
+                        className="text-gray-500 dark:text-gray-400 hover:text-red-500 transition-colors"
                       >
                         <Minus size={13} />
                       </button>
                       <span className="font-bold text-sm w-5 text-center">{item.quantity}</span>
                       <button
                         onClick={() => updateQty(item.id, 1)}
-                        className="text-gray-500 hover:text-teal-600 transition-colors"
+                        className="text-gray-500 dark:text-gray-400 hover:text-teal-600 transition-colors"
                       >
                         <Plus size={13} />
                       </button>
@@ -1514,8 +1550,8 @@ export default function MainPos({
             </div>
 
             {/* Totals */}
-            <div className="p-4 border-t border-gray-200 bg-white space-y-2">
-              <div className="flex justify-between text-sm text-gray-500">
+            <div className="p-4 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 space-y-2">
+              <div className="flex justify-between text-sm text-gray-500 dark:text-gray-400">
                 <span>Subtotal</span>
                 <span>Rs. {foodSubtotal.toFixed(2)}</span>
               </div>
@@ -1526,25 +1562,25 @@ export default function MainPos({
                 </div>
               )}
               {serviceCharge > 0 && (
-                <div className="flex justify-between text-sm text-gray-500">
+                <div className="flex justify-between text-sm text-gray-500 dark:text-gray-400">
                   <span>Service ({serviceChargePercent}%)</span>
                   <span>Rs. {serviceCharge.toFixed(2)}</span>
                 </div>
               )}
               {sscl > 0 && (
-                <div className="flex justify-between text-sm text-gray-500">
+                <div className="flex justify-between text-sm text-gray-500 dark:text-gray-400">
                   <span>SSCL ({config.ssclPercentage}%)</span>
                   <span>Rs. {sscl.toFixed(2)}</span>
                 </div>
               )}
               {vat > 0 && (
-                <div className="flex justify-between text-sm text-gray-500">
+                <div className="flex justify-between text-sm text-gray-500 dark:text-gray-400">
                   <span>VAT ({config.vatPercentage}%)</span>
                   <span>Rs. {vat.toFixed(2)}</span>
                 </div>
               )}
-              <div className="flex justify-between pt-2 border-t border-gray-100">
-                <span className="font-bold text-lg text-gray-900">Total</span>
+              <div className="flex justify-between pt-2 border-t border-gray-100 dark:border-gray-800">
+                <span className="font-bold text-lg text-gray-900 dark:text-gray-100">Total</span>
                 <span className="font-bold text-lg text-teal-600">Rs. {finalTotal.toFixed(2)}</span>
               </div>
 
@@ -1553,7 +1589,7 @@ export default function MainPos({
                   id="save-unpaid-btn"
                   onClick={handleSaveUnpaid}
                   disabled={cart.length === 0}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg border border-gray-300 bg-gray-50 hover:bg-gray-100 text-gray-700 font-semibold text-sm transition-all disabled:opacity-40"
+                  className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 hover:bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-semibold text-sm transition-all disabled:opacity-40"
                   title="Save Unpaid (F4)"
                 >
                   <FileText size={15} /> Save Unpaid
@@ -1576,12 +1612,12 @@ export default function MainPos({
       ══════════════════════════════════════════════════════════════════════ */}
       {showCheckout && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl shadow-2xl w-[480px] max-h-[90vh] overflow-y-auto p-6 space-y-5">
-            <div className="flex justify-between items-center border-b border-gray-100 pb-4">
-              <h2 className="text-xl font-bold text-gray-900">Complete Payment</h2>
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-[480px] max-h-[90vh] overflow-y-auto p-6 space-y-5">
+            <div className="flex justify-between items-center border-b border-gray-100 dark:border-gray-800 pb-4">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">Complete Payment</h2>
               <button
                 onClick={() => setShowCheckout(false)}
-                className="text-gray-400 hover:text-gray-700 transition-colors"
+                className="text-gray-400 hover:text-gray-700 dark:text-gray-300 transition-colors"
               >
                 <Trash2 size={20} />
               </button>
@@ -1589,20 +1625,20 @@ export default function MainPos({
 
             {/* Amount */}
             <div className="text-center py-3">
-              <p className="text-sm text-gray-500 font-medium mb-1">Amount Due</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 font-medium mb-1">Amount Due</p>
               <p className="text-5xl font-extrabold text-teal-600">Rs. {finalTotal.toFixed(2)}</p>
             </div>
 
             {/* Split Payments */}
-            <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-3">
-              <p className="text-sm font-bold text-gray-700 mb-2">Split Payments (Optional)</p>
+            <div className="bg-gray-50 dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800 space-y-3">
+              <p className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Split Payments (Optional)</p>
               
               <div className="flex items-center gap-3">
                 <Banknote className="text-gray-400" size={20} />
-                <label className="text-sm font-semibold text-gray-600 w-16" title="Shortcut: 1">Cash (1)</label>
+                <label className="text-sm font-semibold text-gray-600 dark:text-gray-400 w-16" title="Shortcut: 1">Cash (1)</label>
                 <input
                   type="number"
-                  className="flex-1 bg-white border border-gray-300 rounded-lg p-2 font-bold focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="flex-1 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg p-2 font-bold focus:outline-none focus:ring-2 focus:ring-teal-500"
                   placeholder="0.00"
                   value={paymentSplits.Cash}
                   onChange={(e) => setPaymentSplits({ ...paymentSplits, Cash: e.target.value })}
@@ -1620,7 +1656,7 @@ export default function MainPos({
                       const current = parseFloat(paymentSplits.Cash) || 0;
                       setPaymentSplits({ ...paymentSplits, Cash: String(current + amt) });
                     }}
-                    className="py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-bold border border-teal-200 transition-all"
+                    className="py-1 rounded-lg bg-teal-50 dark:bg-teal-900/30 hover:bg-teal-100 dark:bg-teal-900/50 text-teal-700 dark:text-teal-400 text-xs font-bold border border-teal-200 transition-all"
                   >
                     +{amt}
                   </button>
@@ -1629,19 +1665,19 @@ export default function MainPos({
 
               <div className="flex items-center gap-3 mt-3">
                 <CreditCard className="text-gray-400" size={20} />
-                <label className="text-sm font-semibold text-gray-600 w-16" title="Shortcut: 2">Card (2)</label>
+                <label className="text-sm font-semibold text-gray-600 dark:text-gray-400 w-16" title="Shortcut: 2">Card (2)</label>
                 <input
                   type="number"
-                  className="flex-1 bg-white border border-gray-300 rounded-lg p-2 font-bold focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="flex-1 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg p-2 font-bold focus:outline-none focus:ring-2 focus:ring-teal-500"
                   placeholder="0.00"
                   value={paymentSplits.Card}
                   onChange={(e) => setPaymentSplits({ ...paymentSplits, Card: e.target.value })}
                   onWheel={(e) => (e.target as HTMLElement).blur()}
                 />
-                <label className="flex items-center justify-end gap-1.5 text-sm font-semibold text-gray-600 cursor-pointer hover:text-teal-600 transition-colors w-16">
+                <label className="flex items-center justify-end gap-1.5 text-sm font-semibold text-gray-600 dark:text-gray-400 cursor-pointer hover:text-teal-600 transition-colors w-16">
                   <input
                     type="checkbox"
-                    className="w-4 h-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
+                    className="w-4 h-4 rounded border-gray-300 dark:border-gray-700 text-teal-600 focus:ring-teal-500 cursor-pointer"
                     checked={parseFloat(paymentSplits.Card || '0') === finalTotal && finalTotal > 0}
                     onChange={(e) => {
                       if (e.target.checked) {
@@ -1657,19 +1693,19 @@ export default function MainPos({
 
               <div className="flex items-center gap-3 mt-3">
                 <QrCode className="text-gray-400" size={20} />
-                <label className="text-sm font-semibold text-gray-600 w-16" title="Shortcut: 3">QR (3)</label>
+                <label className="text-sm font-semibold text-gray-600 dark:text-gray-400 w-16" title="Shortcut: 3">QR (3)</label>
                 <input
                   type="number"
-                  className="flex-1 bg-white border border-gray-300 rounded-lg p-2 font-bold focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="flex-1 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg p-2 font-bold focus:outline-none focus:ring-2 focus:ring-teal-500"
                   placeholder="0.00"
                   value={paymentSplits.QR}
                   onChange={(e) => setPaymentSplits({ ...paymentSplits, QR: e.target.value })}
                   onWheel={(e) => (e.target as HTMLElement).blur()}
                 />
-                <label className="flex items-center justify-end gap-1.5 text-sm font-semibold text-gray-600 cursor-pointer hover:text-teal-600 transition-colors w-16">
+                <label className="flex items-center justify-end gap-1.5 text-sm font-semibold text-gray-600 dark:text-gray-400 cursor-pointer hover:text-teal-600 transition-colors w-16">
                   <input
                     type="checkbox"
-                    className="w-4 h-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
+                    className="w-4 h-4 rounded border-gray-300 dark:border-gray-700 text-teal-600 focus:ring-teal-500 cursor-pointer"
                     checked={parseFloat(paymentSplits.QR || '0') === finalTotal && finalTotal > 0}
                     onChange={(e) => {
                       if (e.target.checked) {
@@ -1683,8 +1719,8 @@ export default function MainPos({
                 </label>
               </div>
 
-              <div className="flex justify-between items-center pt-3 mt-3 border-t border-gray-200">
-                <span className="text-gray-600 font-medium">Change Due:</span>
+              <div className="flex justify-between items-center pt-3 mt-3 border-t border-gray-200 dark:border-gray-800">
+                <span className="text-gray-600 dark:text-gray-400 font-medium">Change Due:</span>
                 <span
                   className={`text-xl font-bold ${
                     changeDue >= 0 ? 'text-emerald-600' : 'text-red-500'
@@ -1697,11 +1733,11 @@ export default function MainPos({
 
             {/* Order notes */}
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5">
+              <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                 Order Notes / Kitchen Instructions
               </label>
               <textarea
-                className="w-full bg-white border border-gray-300 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all resize-none min-h-[70px]"
+                className="w-full bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all resize-none min-h-[70px]"
                 placeholder="e.g. No onions, extra spicy, Table 4…"
                 value={orderNotes}
                 onChange={(e) => setOrderNotes(e.target.value)}
@@ -1731,17 +1767,17 @@ export default function MainPos({
       ══════════════════════════════════════════════════════════════════════ */}
       {selectedProductForSize && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[60]">
-          <div className="bg-white rounded-2xl shadow-2xl w-[360px] p-6 space-y-4">
-            <div className="flex justify-between items-center border-b border-gray-100 pb-3">
-              <h2 className="text-lg font-bold text-gray-900">Select Size</h2>
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-[360px] p-6 space-y-4">
+            <div className="flex justify-between items-center border-b border-gray-100 dark:border-gray-800 pb-3">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">Select Size</h2>
               <button
                 onClick={() => setSelectedProductForSize(null)}
-                className="text-gray-400 hover:text-gray-700 transition-colors"
+                className="text-gray-400 hover:text-gray-700 dark:text-gray-300 transition-colors"
               >
                 <X size={20} />
               </button>
             </div>
-            <p className="text-sm font-semibold text-gray-700 text-center mb-2">
+            <p className="text-sm font-semibold text-gray-700 dark:text-gray-300 text-center mb-2">
               {selectedProductForSize.name}
             </p>
             <div className="grid gap-3">
@@ -1749,7 +1785,7 @@ export default function MainPos({
               {selectedProductForSize.smallPrice && (
                 <button
                   onClick={() => addToCart(selectedProductForSize, parseFloat(selectedProductForSize.smallPrice!), 'Small')}
-                  className="w-full py-3 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-800 font-bold transition-all flex justify-between px-4"
+                  className="w-full py-3 rounded-xl border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:bg-gray-900 text-gray-800 dark:text-gray-200 font-bold transition-all flex justify-between px-4"
                   title="Shortcut: S or 1"
                 >
                   <span>Small (S/1)</span>
@@ -1759,7 +1795,7 @@ export default function MainPos({
               {selectedProductForSize.mediumPrice && (
                 <button
                   onClick={() => addToCart(selectedProductForSize, parseFloat(selectedProductForSize.mediumPrice!), 'Medium')}
-                  className="w-full py-3 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-800 font-bold transition-all flex justify-between px-4"
+                  className="w-full py-3 rounded-xl border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:bg-gray-900 text-gray-800 dark:text-gray-200 font-bold transition-all flex justify-between px-4"
                   title="Shortcut: M or 2"
                 >
                   <span>Medium (M/2)</span>
@@ -1769,7 +1805,7 @@ export default function MainPos({
               {selectedProductForSize.largePrice && (
                 <button
                   onClick={() => addToCart(selectedProductForSize, parseFloat(selectedProductForSize.largePrice!), 'Large')}
-                  className="w-full py-3 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-800 font-bold transition-all flex justify-between px-4"
+                  className="w-full py-3 rounded-xl border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:bg-gray-900 text-gray-800 dark:text-gray-200 font-bold transition-all flex justify-between px-4"
                   title="Shortcut: L or 3"
                 >
                   <span>Large (L/3)</span>
@@ -1786,13 +1822,13 @@ export default function MainPos({
       ══════════════════════════════════════════════════════════════════════ */}
       {showRefundModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl shadow-2xl w-[440px] p-6 space-y-4">
-            <h2 className="text-xl font-bold text-red-600 flex items-center gap-2 border-b border-gray-100 pb-3">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-[440px] p-6 space-y-4">
+            <h2 className="text-xl font-bold text-red-600 flex items-center gap-2 border-b border-gray-100 dark:border-gray-800 pb-3">
               <CornerDownLeft size={20} /> Process Refund
             </h2>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
               Refunding order{' '}
-              <span className="font-bold text-gray-800">{selectedRefundOrder?.orderNumber}</span> for{' '}
+              <span className="font-bold text-gray-800 dark:text-gray-200">{selectedRefundOrder?.orderNumber}</span> for{' '}
               <span className="font-bold text-red-600">
                 Rs. {selectedRefundOrder?.total.toFixed(2)}
               </span>
@@ -1805,10 +1841,10 @@ export default function MainPos({
                 { key: 'reason', label: 'Reason for Refund', placeholder: 'Brief description…' },
               ].map(({ key, label, placeholder }) => (
                 <div key={key}>
-                  <label className="block text-sm font-semibold text-gray-700 mb-1">{label} *</label>
+                  <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">{label} *</label>
                   <input
                     type="text"
-                    className="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-400 transition-all"
+                    className="w-full border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-400 transition-all"
                     placeholder={placeholder}
                     value={(refundForm as any)[key]}
                     onChange={(e) => setRefundForm({ ...refundForm, [key]: e.target.value })}
@@ -1819,21 +1855,21 @@ export default function MainPos({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-1">Amount to Refund *</label>
+                  <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">Amount to Refund *</label>
                   <input
                     type="number"
                     step="0.01"
                     onWheel={(e) => (e.target as HTMLElement).blur()}
-                    className="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-400 transition-all"
+                    className="w-full border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-400 transition-all"
                     value={refundForm.amount}
                     onChange={(e) => setRefundForm({ ...refundForm, amount: e.target.value })}
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-1">Refund Method *</label>
+                  <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">Refund Method *</label>
                   <select
-                    className="w-full border border-gray-300 bg-white rounded-lg p-2.5 text-sm focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-400 transition-all"
+                    className="w-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 rounded-lg p-2.5 text-sm focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-400 transition-all"
                     value={refundForm.method}
                     onChange={(e) => setRefundForm({ ...refundForm, method: e.target.value })}
                   >
@@ -1851,7 +1887,7 @@ export default function MainPos({
                 <input
                   type="password"
                   placeholder="Enter PIN"
-                  className="w-full border border-red-300 rounded-lg p-3 text-center tracking-widest text-lg font-bold focus:outline-none focus:border-red-500 bg-white transition-all"
+                  className="w-full border border-red-300 rounded-lg p-3 text-center tracking-widest text-lg font-bold focus:outline-none focus:border-red-500 bg-white dark:bg-gray-900 transition-all"
                   value={refundForm.pin}
                   onChange={(e) => setRefundForm({ ...refundForm, pin: e.target.value })}
                   required
@@ -1862,7 +1898,7 @@ export default function MainPos({
                 <button
                   type="button"
                   onClick={() => setShowRefundModal(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold transition-all"
+                  className="flex-1 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-semibold transition-all"
                 >
                   Cancel
                 </button>
@@ -1871,6 +1907,65 @@ export default function MainPos({
                   className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold shadow-md transition-all"
                 >
                   Authorize &amp; Refund
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Cash Drop Modal */}
+      {showCashDropModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-[440px] p-6 space-y-4">
+            <h2 className="text-xl font-bold text-amber-600 flex items-center gap-2 border-b border-gray-100 dark:border-gray-800 pb-3">
+              <Banknote size={20} /> Record Cash Drop
+            </h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              Use this to record cash taken out of the drawer during business hours (e.g. for bank deposits).
+            </p>
+            <form onSubmit={handleCashDropSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">Amount Taken (Rs.) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  autoFocus
+                  className="w-full border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-all font-mono font-bold"
+                  value={cashDropAmount}
+                  onChange={(e) => setCashDropAmount(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">Reason *</label>
+                <select
+                  required
+                  value={cashDropReason}
+                  onChange={(e) => setCashDropReason(e.target.value)}
+                  className="w-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 rounded-lg p-2.5 text-sm focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-all"
+                >
+                  <option value="Bank Deposit">Bank Deposit</option>
+                  <option value="Owner Withdrew">Owner Withdrew</option>
+                  <option value="Petty Cash Purchase">Petty Cash Purchase</option>
+                  <option value="Change Exchange">Change Exchange</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCashDropModal(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-semibold transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingCashDrop}
+                  className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold shadow-md transition-all disabled:opacity-50"
+                >
+                  {isSubmittingCashDrop ? 'Recording...' : 'Confirm Drop'}
                 </button>
               </div>
             </form>

@@ -290,7 +290,7 @@ export default function ReportsClient({ pastShifts }: Props) {
       className={`px-4 py-2 font-semibold text-sm rounded-lg transition-all ${
         activeTab === id
           ? 'bg-teal-600 text-white shadow'
-          : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'
+          : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800'
       }`}
     >
       {label}
@@ -300,17 +300,17 @@ export default function ReportsClient({ pastShifts }: Props) {
   return (
     <div className="p-6 min-h-full pb-20">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900 tracking-tight">Shift Reports</h1>
-        <p className="text-gray-500 text-sm mt-1">Generate historical reports based on saved shifts or custom date ranges.</p>
+        <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100 tracking-tight">Shift Reports</h1>
+        <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">Generate historical reports based on saved shifts or custom date ranges.</p>
       </div>
 
-      <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 mb-8 flex flex-wrap items-end gap-4">
+      <div className="bg-white dark:bg-gray-900 p-5 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 mb-8 flex flex-wrap items-end gap-4">
         <div>
-          <label className="block text-xs font-semibold text-gray-600 mb-1">Filter Mode</label>
+          <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Filter Mode</label>
           <select 
             value={filterMode} 
             onChange={(e) => setFilterMode(e.target.value as 'shift'|'custom')}
-            className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg text-sm bg-gray-50 dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <option value="shift">Past Shifts</option>
             <option value="custom">Custom Date Range</option>
@@ -319,11 +319,11 @@ export default function ReportsClient({ pastShifts }: Props) {
 
         {filterMode === 'shift' && (
           <div className="flex-1 min-w-[250px]">
-            <label className="block text-xs font-semibold text-gray-600 mb-1">Select Shift</label>
+            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Select Shift</label>
             <select 
               value={selectedShiftId} 
               onChange={(e) => setSelectedShiftId(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg text-sm bg-gray-50 dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="" disabled>-- Choose a recorded shift --</option>
               {pastShifts.map(s => {
@@ -343,21 +343,21 @@ export default function ReportsClient({ pastShifts }: Props) {
         {filterMode === 'custom' && (
           <>
             <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Start Date</label>
+              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Start Date</label>
               <input 
                 type="date" 
                 value={customStart} 
                 onChange={(e) => setCustomStart(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg text-sm bg-gray-50 dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">End Date</label>
+              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">End Date</label>
               <input 
                 type="date" 
                 value={customEnd} 
                 onChange={(e) => setCustomEnd(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg text-sm bg-gray-50 dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
           </>
@@ -412,44 +412,44 @@ export default function ReportsClient({ pastShifts }: Props) {
                   </div>
                 </div>
                 
-                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 relative overflow-hidden">
-                  <p className="text-gray-500 font-medium text-sm flex items-center gap-2">
+                <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6 relative overflow-hidden">
+                  <p className="text-gray-500 dark:text-gray-400 font-medium text-sm flex items-center gap-2">
                     <ShoppingBag size={16} className="text-blue-500" /> Completed Orders
                   </p>
-                  <h3 className="text-3xl font-bold text-gray-900 mt-2">{s.orderCount}</h3>
+                  <h3 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mt-2">{s.orderCount}</h3>
                   <p className="text-gray-400 text-xs mt-2">Across all order types</p>
                 </div>
 
-                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 relative overflow-hidden">
-                  <p className="text-gray-500 font-medium text-sm flex items-center gap-2">
+                <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6 relative overflow-hidden">
+                  <p className="text-gray-500 dark:text-gray-400 font-medium text-sm flex items-center gap-2">
                     <Undo2 size={16} className="text-red-500" /> Refunds Issued
                   </p>
-                  <h3 className="text-3xl font-bold text-gray-900 mt-2">{s.refundCount}</h3>
+                  <h3 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mt-2">{s.refundCount}</h3>
                   <p className="text-red-500 text-xs mt-2 font-semibold">
                     Rs. {s.refundAmount.toLocaleString()} refunded
                   </p>
                 </div>
 
-                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 relative overflow-hidden">
-                  <p className="text-gray-500 font-medium text-sm flex items-center gap-2">
+                <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6 relative overflow-hidden">
+                  <p className="text-gray-500 dark:text-gray-400 font-medium text-sm flex items-center gap-2">
                     <TicketPercent size={16} className="text-purple-500" /> Taxes & Fees
                   </p>
-                  <h3 className="text-xl font-bold text-gray-900 mt-2">
-                    <span className="text-sm text-gray-500 font-normal">VAT:</span> Rs. {(s.totalVAT || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <h3 className="text-xl font-bold text-gray-900 dark:text-gray-100 mt-2">
+                    <span className="text-sm text-gray-500 dark:text-gray-400 font-normal">VAT:</span> Rs. {(s.totalVAT || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </h3>
-                  <h3 className="text-xl font-bold text-gray-900 mt-1">
-                    <span className="text-sm text-gray-500 font-normal">SSCL:</span> Rs. {(s.totalSSCL || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <h3 className="text-xl font-bold text-gray-900 dark:text-gray-100 mt-1">
+                    <span className="text-sm text-gray-500 dark:text-gray-400 font-normal">SSCL:</span> Rs. {(s.totalSSCL || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </h3>
-                  <h3 className="text-xl font-bold text-gray-900 mt-1">
-                    <span className="text-sm text-gray-500 font-normal">SVC:</span> Rs. {(s.totalServiceCharge || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <h3 className="text-xl font-bold text-gray-900 dark:text-gray-100 mt-1">
+                    <span className="text-sm text-gray-500 dark:text-gray-400 font-normal">SVC:</span> Rs. {(s.totalServiceCharge || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </h3>
                 </div>
 
-                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 relative overflow-hidden">
-                  <p className="text-gray-500 font-medium text-sm flex items-center gap-2">
+                <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6 relative overflow-hidden">
+                  <p className="text-gray-500 dark:text-gray-400 font-medium text-sm flex items-center gap-2">
                     <TicketPercent size={16} className="text-yellow-500" /> Discounts Given
                   </p>
-                  <h3 className="text-3xl font-bold text-gray-900 mt-2">Rs. {(s.totalDiscount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+                  <h3 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mt-2">Rs. {(s.totalDiscount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
                   <p className="text-yellow-600 text-xs mt-2 font-semibold">
                     Customer Discounts Applied
                   </p>
@@ -457,8 +457,8 @@ export default function ReportsClient({ pastShifts }: Props) {
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
-                  <h2 className="text-lg font-bold text-gray-900 mb-6 flex items-center gap-2">
+                <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6">
+                  <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-6 flex items-center gap-2">
                     <Wallet className="text-blue-500" size={20} /> Payment Breakdown
                   </h2>
                   <div className="space-y-4">
@@ -484,13 +484,13 @@ export default function ReportsClient({ pastShifts }: Props) {
                               {icon}
                             </div>
                             <div>
-                              <p className="font-semibold text-gray-900">{title}</p>
-                              <p className="text-xs text-gray-500">{desc}</p>
+                              <p className="font-semibold text-gray-900 dark:text-gray-100">{title}</p>
+                              <p className="text-xs text-gray-500 dark:text-gray-400">{desc}</p>
                             </div>
                           </div>
                           <div className="text-right">
-                            <p className="font-bold text-gray-900">Rs. {Number(amount).toLocaleString()}</p>
-                            <p className="text-xs text-gray-500">{s.totalAmount ? Math.round((Number(amount) / s.totalAmount) * 100) : 0}%</p>
+                            <p className="font-bold text-gray-900 dark:text-gray-100">Rs. {Number(amount).toLocaleString()}</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400">{s.totalAmount ? Math.round((Number(amount) / s.totalAmount) * 100) : 0}%</p>
                           </div>
                         </div>
                       );
@@ -498,8 +498,8 @@ export default function ReportsClient({ pastShifts }: Props) {
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
-                  <h2 className="text-lg font-bold text-gray-900 mb-6 flex items-center gap-2">
+                <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6">
+                  <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-6 flex items-center gap-2">
                     <UtensilsCrossed className="text-orange-500" size={20} /> Order Types
                   </h2>
                   <div className="space-y-4">
@@ -509,27 +509,27 @@ export default function ReportsClient({ pastShifts }: Props) {
                           <ShoppingBag size={20} />
                         </div>
                         <div>
-                          <p className="font-semibold text-gray-900">Takeaway Orders</p>
-                          <p className="text-xs text-gray-500">Counter pickups</p>
+                          <p className="font-semibold text-gray-900 dark:text-gray-100">Takeaway Orders</p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400">Counter pickups</p>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="font-bold text-gray-900">{s.typeBreakdown.Takeaway} Orders</p>
+                        <p className="font-bold text-gray-900 dark:text-gray-100">{s.typeBreakdown.Takeaway} Orders</p>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-teal-100 flex items-center justify-center text-teal-600">
+                        <div className="w-10 h-10 rounded-full bg-teal-100 dark:bg-teal-900/50 flex items-center justify-center text-teal-600">
                           <UtensilsCrossed size={20} />
                         </div>
                         <div>
-                          <p className="font-semibold text-gray-900">Dine-in Orders</p>
-                          <p className="text-xs text-gray-500">In-house dining</p>
+                          <p className="font-semibold text-gray-900 dark:text-gray-100">Dine-in Orders</p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400">In-house dining</p>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="font-bold text-gray-900">{s.typeBreakdown.DineIn} Orders</p>
+                        <p className="font-bold text-gray-900 dark:text-gray-100">{s.typeBreakdown.DineIn} Orders</p>
                       </div>
                     </div>
 
@@ -539,12 +539,12 @@ export default function ReportsClient({ pastShifts }: Props) {
                           <PhoneCall size={20} />
                         </div>
                         <div>
-                          <p className="font-semibold text-gray-900">Online Orders</p>
-                          <p className="text-xs text-gray-500">Web / App integrations</p>
+                          <p className="font-semibold text-gray-900 dark:text-gray-100">Online Orders</p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400">Web / App integrations</p>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="font-bold text-gray-900">{s.typeBreakdown.Online} Orders</p>
+                        <p className="font-bold text-gray-900 dark:text-gray-100">{s.typeBreakdown.Online} Orders</p>
                       </div>
                     </div>
                   </div>
@@ -554,15 +554,15 @@ export default function ReportsClient({ pastShifts }: Props) {
           )}
 
           {activeTab === 'item-sales' && (
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-              <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+            <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden">
+              <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50 dark:bg-gray-900/50">
+                <h2 className="text-lg font-bold text-gray-800 dark:text-gray-200 flex items-center gap-2">
                   <BarChart2 size={18} className="text-teal-600" /> Item-wise Sales
                 </h2>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm text-gray-600">
-                  <thead className="bg-gray-50 border-b border-gray-100 text-gray-700">
+                <table className="w-full text-left text-sm text-gray-600 dark:text-gray-400">
+                  <thead className="bg-gray-50 dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800 text-gray-700 dark:text-gray-300">
                     <tr>
                       <th className="px-5 py-4 font-bold">Item Name</th>
                       <th className="px-5 py-4 font-bold text-right">Quantity Sold</th>
@@ -572,8 +572,8 @@ export default function ReportsClient({ pastShifts }: Props) {
                   <tbody className="divide-y divide-gray-100">
                     {s.itemSales && s.itemSales.length > 0 ? (
                       s.itemSales.map((item: any, idx: number) => (
-                        <tr key={idx} className="hover:bg-gray-50 transition-colors">
-                          <td className="px-5 py-3 font-semibold text-gray-900">{item.name}</td>
+                        <tr key={idx} className="hover:bg-gray-50 dark:bg-gray-900 transition-colors">
+                          <td className="px-5 py-3 font-semibold text-gray-900 dark:text-gray-100">{item.name}</td>
                           <td className="px-5 py-3 text-right font-bold text-blue-600">{item.quantity}</td>
                           <td className="px-5 py-3 text-right font-bold text-teal-600">Rs. {item.revenue.toFixed(2)}</td>
                         </tr>
@@ -592,9 +592,9 @@ export default function ReportsClient({ pastShifts }: Props) {
           )}
 
           {activeTab === 'orders' && (
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-              <div className="p-5 border-b border-gray-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-gray-50/50">
-                <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+            <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden">
+              <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-gray-50 dark:bg-gray-900/50">
+                <h2 className="text-lg font-bold text-gray-800 dark:text-gray-200 flex items-center gap-2">
                   <History size={18} className="text-blue-600" /> Daily Orders
                 </h2>
                 <div className="relative w-full sm:w-64">
@@ -602,15 +602,15 @@ export default function ReportsClient({ pastShifts }: Props) {
                   <input
                     type="text"
                     placeholder="Search orders (ID, Type...)"
-                    className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                    className="w-full pl-9 pr-4 py-2 border border-gray-200 dark:border-gray-800 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-900"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm text-gray-600">
-                  <thead className="bg-gray-50 border-b border-gray-100 text-gray-700">
+                <table className="w-full text-left text-sm text-gray-600 dark:text-gray-400">
+                  <thead className="bg-gray-50 dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800 text-gray-700 dark:text-gray-300">
                     <tr>
                       <th className="px-5 py-4 font-bold">Order ID</th>
                       <th className="px-5 py-4 font-bold">Time</th>
@@ -623,8 +623,8 @@ export default function ReportsClient({ pastShifts }: Props) {
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {filteredOrders.length > 0 ? filteredOrders.map(o => (
-                      <tr key={o.id} className="hover:bg-gray-50 transition-colors">
-                        <td className="px-5 py-3 font-mono font-bold text-gray-900">
+                      <tr key={o.id} className="hover:bg-gray-50 dark:bg-gray-900 transition-colors">
+                        <td className="px-5 py-3 font-mono font-bold text-gray-900 dark:text-gray-100">
                           {o.orderNumber || `#${o.id}`}
                           {o.status === 'refunded' && <span className="ml-2 text-[10px] text-red-600 bg-red-100 px-1.5 py-0.5 rounded-full uppercase font-bold">Refunded</span>}
                         </td>
@@ -634,7 +634,7 @@ export default function ReportsClient({ pastShifts }: Props) {
                         <td className="px-5 py-3">
                           <div className="flex flex-col gap-1">
                             {o.cartItems && o.cartItems.length > 0 ? o.cartItems.map((item: any, idx: number) => (
-                              <div key={idx} className="text-xs text-gray-600 bg-gray-100 px-2 py-1 rounded">
+                              <div key={idx} className="text-xs text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">
                                 <span className="font-bold">{item.quantity}x</span> {item.name} {item.size ? `(${item.size})` : ''}
                               </div>
                             )) : (
@@ -642,11 +642,11 @@ export default function ReportsClient({ pastShifts }: Props) {
                             )}
                           </div>
                         </td>
-                        <td className="px-5 py-3 text-right font-bold text-gray-900 whitespace-nowrap">Rs. {parseFloat(o.totalAmount).toLocaleString()}</td>
+                        <td className="px-5 py-3 text-right font-bold text-gray-900 dark:text-gray-100 whitespace-nowrap">Rs. {parseFloat(o.totalAmount).toLocaleString()}</td>
                         <td className="px-5 py-3 text-center">
                           <button
                             onClick={() => handlePrintOrderReceipt(o)}
-                            className="text-teal-600 hover:text-teal-800 transition-colors inline-flex items-center gap-1 text-xs font-semibold bg-teal-50 px-2 py-1 rounded"
+                            className="text-teal-600 hover:text-teal-800 transition-colors inline-flex items-center gap-1 text-xs font-semibold bg-teal-50 dark:bg-teal-900/30 px-2 py-1 rounded"
                             title="Print Copy Bill"
                           >
                             <Printer size={14} /> Print
@@ -663,15 +663,15 @@ export default function ReportsClient({ pastShifts }: Props) {
           )}
 
           {activeTab === 'refunds' && (
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-              <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+            <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden">
+              <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50 dark:bg-gray-900/50">
+                <h2 className="text-lg font-bold text-gray-800 dark:text-gray-200 flex items-center gap-2">
                   <Undo2 size={18} className="text-red-600" /> Refund History
                 </h2>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm text-gray-600">
-                  <thead className="bg-gray-50 border-b border-gray-100 text-gray-700">
+                <table className="w-full text-left text-sm text-gray-600 dark:text-gray-400">
+                  <thead className="bg-gray-50 dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800 text-gray-700 dark:text-gray-300">
                     <tr>
                       <th className="px-5 py-4 font-bold">Order ID & Details</th>
                       <th className="px-5 py-4 font-bold">Time</th>
@@ -685,13 +685,13 @@ export default function ReportsClient({ pastShifts }: Props) {
                       const log = refundLogs.find((l) => l.orderNumber === (o.orderNumber || `#${o.id}`));
                       return (
                       <tr key={o.id} className="hover:bg-red-50 transition-colors">
-                        <td className="px-5 py-3 font-mono text-gray-900">
+                        <td className="px-5 py-3 font-mono text-gray-900 dark:text-gray-100">
                           <div className="font-bold text-red-600 mb-1">{o.orderNumber || `#${o.id}`}</div>
                           {log && (
-                            <div className="text-xs text-gray-500 space-y-0.5 mt-1">
-                              <p><span className="font-semibold text-gray-700">Customer:</span> {log.customerName || 'N/A'}</p>
-                              <p><span className="font-semibold text-gray-700">Phone:</span> {log.customerPhone || 'N/A'}</p>
-                              <p><span className="font-semibold text-gray-700">Reason:</span> {log.reason || 'N/A'}</p>
+                            <div className="text-xs text-gray-500 dark:text-gray-400 space-y-0.5 mt-1">
+                              <p><span className="font-semibold text-gray-700 dark:text-gray-300">Customer:</span> {log.customerName || 'N/A'}</p>
+                              <p><span className="font-semibold text-gray-700 dark:text-gray-300">Phone:</span> {log.customerPhone || 'N/A'}</p>
+                              <p><span className="font-semibold text-gray-700 dark:text-gray-300">Reason:</span> {log.reason || 'N/A'}</p>
                             </div>
                           )}
                         </td>
@@ -712,7 +712,7 @@ export default function ReportsClient({ pastShifts }: Props) {
       )}
 
       {!stats && !isPending && (
-        <div className="text-center py-20 text-gray-400 bg-white rounded-2xl border border-gray-200 border-dashed">
+        <div className="text-center py-20 text-gray-400 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 border-dashed">
           <Calendar size={48} className="mx-auto mb-4 opacity-30" />
           <p className="text-lg">Select a shift or date range above to view the report.</p>
         </div>

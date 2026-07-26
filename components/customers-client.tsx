@@ -6,7 +6,7 @@ import { getCustomerOrderHistory, updateCustomer, deleteCustomer } from '@/app/a
 import * as XLSX from 'xlsx';
 
 type Customer = {
-  id: number;
+  id: string;
   name: string | null;
   phone: string;
   email: string | null;
@@ -41,7 +41,7 @@ export default function CustomersClient({ initialCustomers }: { initialCustomers
     }
   };
 
-  const handleDelete = async (e: React.MouseEvent, id: number) => {
+  const handleDelete = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     if (window.confirm('Are you sure you want to delete this customer? Their past orders will be un-linked.')) {
       const res = await deleteCustomer(id);
@@ -95,11 +95,11 @@ export default function CustomersClient({ initialCustomers }: { initialCustomers
     <div className="p-8 max-w-6xl mx-auto flex flex-col h-full">
       <div className="flex items-center justify-between mb-8 shrink-0">
         <div>
-          <h1 className="text-3xl font-black text-gray-900 tracking-tight flex items-center gap-3">
+          <h1 className="text-3xl font-black text-gray-900 dark:text-gray-100 tracking-tight flex items-center gap-3">
             <Users size={32} className="text-teal-600" />
             Customers
           </h1>
-          <p className="text-gray-500 mt-2 font-medium">Manage loyalty and view order history</p>
+          <p className="text-gray-500 dark:text-gray-400 mt-2 font-medium">Manage loyalty and view order history</p>
         </div>
         <button
           onClick={handleExportExcel}
@@ -110,8 +110,8 @@ export default function CustomersClient({ initialCustomers }: { initialCustomers
       </div>
 
       <div className="flex-1 min-h-0 flex gap-6">
-        <div className="flex-1 flex flex-col bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-          <div className="p-4 border-b border-gray-100 shrink-0">
+        <div className="flex-1 flex flex-col bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 overflow-hidden">
+          <div className="p-4 border-b border-gray-100 dark:border-gray-800 shrink-0">
             <div className="relative">
               <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
@@ -119,7 +119,7 @@ export default function CustomersClient({ initialCustomers }: { initialCustomers
                 placeholder="Search by name, phone or email..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border-transparent rounded-xl text-sm focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-200 transition-all"
+                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 dark:bg-gray-900 border-transparent rounded-xl text-sm focus:bg-white dark:bg-gray-900 focus:border-teal-500 focus:ring-2 focus:ring-teal-200 transition-all"
               />
             </div>
           </div>
@@ -137,12 +137,12 @@ export default function CustomersClient({ initialCustomers }: { initialCustomers
                     onClick={() => handleViewHistory(c)}
                     className={`p-4 rounded-xl border cursor-pointer transition-all ${
                       selectedCustomer?.id === c.id
-                        ? 'border-teal-500 bg-teal-50 shadow-sm'
-                        : 'border-gray-200 hover:border-teal-300 hover:shadow-sm bg-white'
+                        ? 'border-teal-500 bg-teal-50 dark:bg-teal-900/30 shadow-sm'
+                        : 'border-gray-200 dark:border-gray-800 hover:border-teal-300 hover:shadow-sm bg-white dark:bg-gray-900'
                     }`}
                   >
                     <div className="flex justify-between items-start mb-2">
-                      <h3 className="font-bold text-gray-900">{c.name || 'No Name'}</h3>
+                      <h3 className="font-bold text-gray-900 dark:text-gray-100">{c.name || 'No Name'}</h3>
                       <div className="flex items-center gap-1">
                         <button onClick={(e) => handleEditClick(e, c)} className="p-1 text-gray-400 hover:text-blue-500 rounded transition-colors">
                           <Pencil size={14} />
@@ -153,8 +153,8 @@ export default function CustomersClient({ initialCustomers }: { initialCustomers
                         <ChevronRight size={16} className={selectedCustomer?.id === c.id ? 'text-teal-600' : 'text-gray-400'} />
                       </div>
                     </div>
-                    <p className="text-sm text-gray-600 font-medium font-mono">{c.phone}</p>
-                    {c.email && <p className="text-xs text-gray-500 mt-1 truncate">{c.email}</p>}
+                    <p className="text-sm text-gray-600 dark:text-gray-400 font-medium font-mono">{c.phone}</p>
+                    {c.email && <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 truncate">{c.email}</p>}
                   </div>
                 ))}
               </div>
@@ -164,18 +164,18 @@ export default function CustomersClient({ initialCustomers }: { initialCustomers
 
         {/* History Panel */}
         {selectedCustomer && (
-          <div className="w-96 shrink-0 bg-white rounded-2xl shadow-sm border border-gray-200 flex flex-col overflow-hidden">
-            <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50 shrink-0">
-              <h2 className="font-bold text-gray-900 flex items-center gap-2">
+          <div className="w-96 shrink-0 bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden">
+            <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50 dark:bg-gray-900 shrink-0">
+              <h2 className="font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                 <History size={18} className="text-blue-500" /> Order History
               </h2>
               <button onClick={() => setSelectedCustomer(null)} className="text-gray-400 hover:text-red-500 transition-colors">
                 <X size={18} />
               </button>
             </div>
-            <div className="p-4 border-b border-gray-100 shrink-0">
-              <p className="font-bold text-gray-900">{selectedCustomer.name || 'Unnamed'}</p>
-              <p className="text-sm text-gray-500">{selectedCustomer.phone}</p>
+            <div className="p-4 border-b border-gray-100 dark:border-gray-800 shrink-0">
+              <p className="font-bold text-gray-900 dark:text-gray-100">{selectedCustomer.name || 'Unnamed'}</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">{selectedCustomer.phone}</p>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {isLoadingHistory ? (
@@ -183,18 +183,18 @@ export default function CustomersClient({ initialCustomers }: { initialCustomers
                   <div className="w-6 h-6 border-2 border-teal-500 border-t-transparent rounded-full animate-spin"></div>
                 </div>
               ) : orderHistory.length === 0 ? (
-                <p className="text-center text-gray-500 text-sm py-10">No order history found.</p>
+                <p className="text-center text-gray-500 dark:text-gray-400 text-sm py-10">No order history found.</p>
               ) : (
                 orderHistory.map((order) => (
-                  <div key={order.id} className="bg-gray-50 rounded-lg p-3 border border-gray-100">
+                  <div key={order.id} className="bg-gray-50 dark:bg-gray-900 rounded-lg p-3 border border-gray-100 dark:border-gray-800">
                     <div className="flex justify-between items-start mb-2">
-                      <span className="text-xs font-bold text-gray-900">{order.orderNumber || `Order #${order.id}`}</span>
+                      <span className="text-xs font-bold text-gray-900 dark:text-gray-100">{order.orderNumber || `Order #${order.id}`}</span>
                       <span className="text-xs font-semibold text-emerald-600">Rs. {Number(order.totalAmount).toFixed(2)}</span>
                     </div>
-                    <p className="text-[10px] text-gray-500 mb-2">
+                    <p className="text-[10px] text-gray-500 dark:text-gray-400 mb-2">
                       {order.createdAt ? new Date(order.createdAt).toLocaleString() : 'Unknown Date'} • {order.orderType}
                     </p>
-                    <p className="text-xs text-gray-700 leading-relaxed">{order.itemsDetail}</p>
+                    <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">{order.itemsDetail}</p>
                   </div>
                 ))
               )}
@@ -206,40 +206,40 @@ export default function CustomersClient({ initialCustomers }: { initialCustomers
       {/* Edit Modal */}
       {isEditing && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-md">
+          <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl p-6 w-full max-w-md">
             <h2 className="text-xl font-bold mb-4">Edit Customer</h2>
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Phone Number *</label>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Phone Number *</label>
                 <input
                   type="text"
                   value={editForm.phone}
                   onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-teal-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded focus:ring-2 focus:ring-teal-500"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Name</label>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Name</label>
                 <input
                   type="text"
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-teal-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded focus:ring-2 focus:ring-teal-500"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Email</label>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Email</label>
                 <input
                   type="email"
                   value={editForm.email}
                   onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-teal-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded focus:ring-2 focus:ring-teal-500"
                 />
               </div>
               <div className="flex gap-3 justify-end mt-6">
                 <button
                   onClick={() => setIsEditing(null)}
-                  className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors font-medium"
+                  className="px-4 py-2 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:bg-gray-700 transition-colors font-medium"
                 >Cancel</button>
                 <button
                   onClick={handleSaveEdit}

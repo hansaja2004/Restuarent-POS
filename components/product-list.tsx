@@ -4,13 +4,13 @@ import { useState } from 'react'
 import { Search } from 'lucide-react'
 
 export type Product = {
-  id: number
+  id: string
   name: string
   price: string
   smallPrice: string | null
   mediumPrice: string | null
   largePrice: string | null
-  categoryId: number
+  categoryid: string
   imageUrl: string | null
 }
 
@@ -40,7 +40,7 @@ export default function ProductList({
   onAddToCart,
 }: Readonly<{
   initialProducts?: Product[]
-  categories?: { id: number; name: string }[]
+  categories?: { id: string; name: string }[]
   onAddToCart?: (product: Product, quantity: number, size: ProductSize, price: string) => void
 }>) {
   const [searchQuery, setSearchQuery] = useState('')
@@ -55,24 +55,24 @@ export default function ProductList({
   })
 
   return (
-    <div className="bg-white rounded-lg p-6 border border-gray-200">
+    <div className="bg-white dark:bg-gray-900 rounded-lg p-6 border border-gray-200 dark:border-gray-800">
       <div className="flex items-center justify-between gap-4 mb-6">
-        <h2 className="text-lg font-semibold text-gray-900">Lists</h2>
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Lists</h2>
         <div className="flex items-center gap-4">
           <button
             onClick={() => setActiveCategory(null)}
-            className="px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            className="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:bg-gray-900"
           >
             All items
           </button>
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 border border-gray-300">
-            <Search size={18} className="text-gray-500" />
+          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700">
+            <Search size={18} className="text-gray-500 dark:text-gray-400" />
             <input
               type="text"
               placeholder="Search for food"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              className="bg-transparent outline-none text-sm text-gray-700 w-48 placeholder:text-gray-500"
+              className="bg-transparent outline-none text-sm text-gray-700 dark:text-gray-300 w-48 placeholder:text-gray-500 dark:text-gray-400"
             />
           </div>
         </div>
@@ -85,8 +85,8 @@ export default function ProductList({
             onClick={() => setActiveCategory(cat.id)}
             className={`px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
               activeCategory === cat.id
-                ? 'bg-teal-50 text-teal-700 border border-teal-200'
-                : 'text-gray-600 hover:text-gray-900'
+                ? 'bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-400 border border-teal-200'
+                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:text-gray-100'
             }`}
           >
             {cat.name}
@@ -112,9 +112,9 @@ export default function ProductList({
                 event.preventDefault()
                 onAddToCart?.(product, 1, selectedSize, selectedPrice)
               }}
-              className="bg-white border border-gray-200 rounded-lg overflow-hidden text-left hover:shadow-md focus:outline-none focus:ring-2 focus:ring-teal-500 transition-shadow cursor-pointer"
+              className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden text-left hover:shadow-md focus:outline-none focus:ring-2 focus:ring-teal-500 transition-shadow cursor-pointer"
             >
-              <div className="aspect-square bg-gray-200 overflow-hidden">
+              <div className="aspect-square bg-gray-200 dark:bg-gray-700 overflow-hidden">
                 <img
                   src={product.imageUrl || '/spicy-shrimp-rice.png'}
                   alt={product.name}
@@ -123,8 +123,8 @@ export default function ProductList({
               </div>
 
               <div className="p-4">
-                <p className="text-sm font-semibold text-gray-900">{product.name}</p>
-                <p className="text-xs text-gray-500 mt-1">LKR {selectedPrice} / serving</p>
+                <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">{product.name}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">LKR {selectedPrice} / serving</p>
                 <div className="mt-3 flex items-center gap-2">
                   {availableSizes.map((size) => {
                     const isSelected = selectedSize === size
@@ -154,7 +154,7 @@ export default function ProductList({
                         className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs font-semibold transition-colors ${
                           isSelected
                             ? 'border-teal-600 bg-teal-600 text-white'
-                            : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'
+                            : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:bg-gray-900'
                         }`}
                       >
                         {size}
@@ -167,7 +167,7 @@ export default function ProductList({
           )
         })}
         {products.length === 0 && (
-          <div className="col-span-full rounded-lg border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500">
+          <div className="col-span-full rounded-lg border border-dashed border-gray-300 dark:border-gray-700 p-8 text-center text-sm text-gray-500 dark:text-gray-400">
             No items found.
           </div>
         )}

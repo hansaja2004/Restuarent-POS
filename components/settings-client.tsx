@@ -34,10 +34,10 @@ import { saveServerConfig, printToNetworkPrinter } from '@/app/actions/settings'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
-type UserRole = 'admin' | 'manager' | 'director' | 'cashier';
+type UserRole = 'admin' | 'manager' | 'director' | 'cashier' | 'viewer';
 
 interface DBUser {
-  id: number;
+  id: string;
   username: string;
   role: string;
   employeeId: string | null;
@@ -46,7 +46,7 @@ interface DBUser {
 
 
 interface Props {
-  session: { userId: number; role: string; username: string };
+  session: { userid: string; role: string; username: string };
   initialUsers: DBUser[];
   serverConfig: Partial<TaxConfig>;
 }
@@ -126,12 +126,13 @@ const compressWebImageToBase64 = (file: File): Promise<string> =>
 
 const roleBadge = (role: string) => {
   const map: Record<string, string> = {
-    admin: 'bg-purple-100 text-purple-700',
+    admin: 'bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-400',
+    manager: 'bg-yellow-100 dark:bg-yellow-900/50 text-yellow-700 dark:text-yellow-400',
+    cashier: 'bg-green-100 dark:bg-green-900/50 text-green-700 dark:text-green-400',
     director: 'bg-blue-100 text-blue-700',
-    manager: 'bg-yellow-100 text-yellow-700',
-    cashier: 'bg-green-100 text-green-700',
+    viewer: 'bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-400',
   };
-  return map[role.toLowerCase()] ?? 'bg-gray-100 text-gray-700';
+  return map[role.toLowerCase()] ?? 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300';
 };
 
 // ── Main Component ─────────────────────────────────────────────────────────────
@@ -151,7 +152,7 @@ export default function SettingsClient({
   const isManagerOrAbove = ['admin', 'manager', 'director'].includes(session.role);
 
   // ── Tab State ────────────────────────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState<'general' | 'hardware' | 'menu' | 'users' | 'landing'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'hardware' | 'menu' | 'users'>('general');
 
   // ── Status Message ───────────────────────────────────────────────────────────
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
@@ -382,7 +383,7 @@ export default function SettingsClient({
     });
   };
 
-  const handleSaveEditUser = async (id: number) => {
+  const handleSaveEditUser = async (id: string) => {
     const fd = new FormData();
     fd.append('username', editUserForm.username);
     fd.append('employeeId', editUserForm.employeeId);
@@ -399,7 +400,7 @@ export default function SettingsClient({
     });
   };
 
-  const handleDeleteUser = async (id: number, name: string) => {
+  const handleDeleteUser = async (id: string, name: string) => {
     if (!confirm(`Are you sure you want to permanently delete "${name}"?`)) return;
     startTransition(async () => {
       const result = await deleteUser(id);
@@ -427,15 +428,15 @@ export default function SettingsClient({
 
   // ── Shared input class ────────────────────────────────────────────────────────
   const inp =
-    'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all bg-white';
+    'w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all bg-white dark:bg-gray-900';
 
-  const card = 'bg-white rounded-xl border border-gray-200 shadow-sm p-6';
+  const card = 'bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm p-6';
 
   const tabBtn = (tab: string) =>
     `flex items-center gap-2 px-5 py-2.5 font-semibold text-sm rounded-lg transition-all ${
       activeTab === tab
         ? 'bg-teal-600 text-white shadow-md'
-        : 'bg-white hover:bg-gray-50 text-gray-600 border border-gray-200'
+        : 'bg-white dark:bg-gray-900 hover:bg-gray-50 dark:bg-gray-900 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-800'
     }`;
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -444,8 +445,8 @@ export default function SettingsClient({
       {/* Header */}
       <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Settings & Management</h1>
-          <p className="text-gray-500 text-sm mt-1">
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Settings & Management</h1>
+          <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">
             Configure business details, tax rates, thermal printer, menu items and staff directory.
           </p>
         </div>
@@ -457,7 +458,7 @@ export default function SettingsClient({
           className={`mb-5 px-4 py-3 rounded-lg text-sm font-semibold border ${
             message.type === 'error'
               ? 'bg-red-50 text-red-800 border-red-200'
-              : 'bg-teal-50 text-teal-800 border-teal-200'
+              : 'bg-teal-50 dark:bg-teal-900/30 text-teal-800 border-teal-200'
           }`}
         >
           {message.text}
@@ -472,7 +473,7 @@ export default function SettingsClient({
       )}
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 mb-8 border-b border-gray-200 pb-4">
+      <div className="flex flex-wrap gap-2 mb-8 border-b border-gray-200 dark:border-gray-800 pb-4">
         <button type="button" className={tabBtn('general')} onClick={() => setActiveTab('general')}>
           <Sliders size={16} /> General &amp; Taxes
         </button>
@@ -486,11 +487,6 @@ export default function SettingsClient({
             <Users size={16} /> User Management
           </button>
         )}
-        {isManagerOrAbove && (
-          <button type="button" className={tabBtn('landing')} onClick={() => setActiveTab('landing')}>
-            <BookOpen size={16} /> Manage Landing Page
-          </button>
-        )}
       </div>
 
       {/* ════════════════════════════════════════════════════════════════════════
@@ -501,19 +497,19 @@ export default function SettingsClient({
           {/* Tax Rates */}
           {isAdmin ? (
             <div className={card}>
-              <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+              <h2 className="text-lg font-bold text-gray-800 dark:text-gray-200 mb-4 flex items-center gap-2">
                 <Sliders size={18} className="text-teal-600" /> Global Tax &amp; Service Rates
               </h2>
               <form onSubmit={handleSaveConfig} className="space-y-4">
                 {/* Mode-Specific Toggles */}
-                <div className="bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm">
+                <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden shadow-sm">
                   <table className="w-full text-sm text-left">
-                    <thead className="bg-gray-50 border-b border-gray-200">
+                    <thead className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
                       <tr>
-                        <th className="px-4 py-2 font-semibold text-gray-700">Order Mode</th>
-                        <th className="px-4 py-2 font-semibold text-gray-700 text-center">Service Charge</th>
-                        <th className="px-4 py-2 font-semibold text-gray-700 text-center">SSCL</th>
-                        <th className="px-4 py-2 font-semibold text-gray-700 text-center">VAT</th>
+                        <th className="px-4 py-2 font-semibold text-gray-700 dark:text-gray-300">Order Mode</th>
+                        <th className="px-4 py-2 font-semibold text-gray-700 dark:text-gray-300 text-center">Service Charge</th>
+                        <th className="px-4 py-2 font-semibold text-gray-700 dark:text-gray-300 text-center">SSCL</th>
+                        <th className="px-4 py-2 font-semibold text-gray-700 dark:text-gray-300 text-center">VAT</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
@@ -523,7 +519,7 @@ export default function SettingsClient({
                         { label: 'Online', sc: 'enableServiceCharge_Online', sscl: 'enableSSCL_Online', vat: 'enableVAT_Online' },
                       ].map((mode) => (
                         <tr key={mode.label}>
-                          <td className="px-4 py-2 font-medium text-gray-900">{mode.label}</td>
+                          <td className="px-4 py-2 font-medium text-gray-900 dark:text-gray-100">{mode.label}</td>
                           <td className="px-4 py-2 text-center">
                             <input type="checkbox" className="rounded text-teal-600 focus:ring-teal-500" checked={!!taxForm[mode.sc as keyof TaxConfig]} onChange={(e) => setTaxForm({ ...taxForm, [mode.sc]: e.target.checked })} />
                           </td>
@@ -542,31 +538,31 @@ export default function SettingsClient({
                 {/* Percentage Settings */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="col-span-2 sm:col-span-1">
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">SSCL (%)</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">SSCL (%)</label>
                     <input type="number" step="0.1" className={inp} value={taxForm.ssclPercentage} onChange={(e) => setTaxForm({ ...taxForm, ssclPercentage: parseFloat(e.target.value) })} />
                   </div>
                   <div className="col-span-2 sm:col-span-1">
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">VAT (%)</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">VAT (%)</label>
                     <input type="number" step="0.1" className={inp} value={taxForm.vatPercentage} onChange={(e) => setTaxForm({ ...taxForm, vatPercentage: parseFloat(e.target.value) })} />
                   </div>
                   <div className="col-span-2 sm:col-span-1">
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Counter Service Charge (%)</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Counter Service Charge (%)</label>
                     <input type="number" step="0.1" className={inp} value={taxForm.counterServiceCharge} onChange={(e) => setTaxForm({ ...taxForm, counterServiceCharge: parseFloat(e.target.value) })} />
                   </div>
                   <div className="col-span-2 sm:col-span-1">
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Waiter Service Charge (%)</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Waiter Service Charge (%)</label>
                     <input type="number" step="0.1" className={inp} value={taxForm.waiterServiceCharge} onChange={(e) => setTaxForm({ ...taxForm, waiterServiceCharge: parseFloat(e.target.value) })} />
                   </div>
                 </div>
 
                 {/* Customer Loyalty / Discount */}
-                <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 mt-6">
-                  <h3 className="text-sm font-bold text-gray-800 mb-3 flex items-center gap-2">
+                <div className="bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg p-4 mt-6">
+                  <h3 className="text-sm font-bold text-gray-800 dark:text-gray-200 mb-3 flex items-center gap-2">
                     <Users size={16} className="text-teal-600" /> Customer Discount Program
                   </h3>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="col-span-2 sm:col-span-1 flex items-center">
-                      <label className="flex items-center gap-2 cursor-pointer text-sm font-medium text-gray-700">
+                      <label className="flex items-center gap-2 cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">
                         <input
                           type="checkbox"
                           className="rounded text-teal-600 focus:ring-teal-500 w-4 h-4"
@@ -577,7 +573,7 @@ export default function SettingsClient({
                       </label>
                     </div>
                     <div className="col-span-2 sm:col-span-1">
-                      <label className="block text-xs font-semibold text-gray-600 mb-1">Discount Amount (Rs.)</label>
+                      <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Discount Amount (Rs.)</label>
                       <input
                         type="number"
                         step="1"
@@ -608,20 +604,20 @@ export default function SettingsClient({
           {/* Receipt & Security */}
           {isManagerOrAbove && (
             <div className={card}>
-              <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+              <h2 className="text-lg font-bold text-gray-800 dark:text-gray-200 mb-4 flex items-center gap-2">
                 <Sliders size={18} className="text-blue-500" /> Receipt Customization &amp; Security
               </h2>
               <form onSubmit={handleSaveConfig} className="space-y-3">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Receipt Logo</label>
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Receipt Logo</label>
                   <div className="flex items-center gap-3">
                     {taxForm.receiptLogoUrl && (
-                      <img src={taxForm.receiptLogoUrl} alt="Logo" className="h-12 w-auto max-w-[100px] object-contain bg-white border rounded" />
+                      <img src={taxForm.receiptLogoUrl} alt="Logo" className="h-12 w-auto max-w-[100px] object-contain bg-white dark:bg-gray-900 border rounded" />
                     )}
                     <input
                       type="file"
                       accept="image/*"
-                      className="text-xs text-gray-500 cursor-pointer"
+                      className="text-xs text-gray-500 dark:text-gray-400 cursor-pointer"
                       onChange={async (e) => {
                         const f = e.target.files?.[0];
                         if (!f) return;
@@ -653,7 +649,7 @@ export default function SettingsClient({
                   { key: 'receiptTaxRegNo', label: 'Tax Registration No.' },
                 ].map(({ key, label }) => (
                   <div key={key}>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">{label}</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">{label}</label>
                     <input
                       type="text"
                       className={inp}
@@ -663,7 +659,7 @@ export default function SettingsClient({
                   </div>
                 ))}
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Receipt Footer Message</label>
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Receipt Footer Message</label>
                   <textarea
                     className={`${inp} min-h-[60px] resize-none`}
                     value={taxForm.receiptFooter}
@@ -724,21 +720,21 @@ export default function SettingsClient({
       {activeTab === 'hardware' && isManagerOrAbove && (
         <div className="max-w-3xl mx-auto">
           <div className={card}>
-            <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+            <h2 className="text-lg font-bold text-gray-800 dark:text-gray-200 mb-4 flex items-center gap-2">
               <Printer size={18} className="text-teal-600" /> Hardware &amp; Printer Integration
             </h2>
 
             {/* Diagnostics */}
-            <div className="bg-gray-100 p-3 rounded-lg text-xs font-mono border border-gray-200 text-gray-700 mb-4">
+            <div className="bg-gray-100 dark:bg-gray-800 p-3 rounded-lg text-xs font-mono border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 mb-4">
               <b>[Hardware Connection Diagnostics]</b>
               <br />• Connection Mode:{' '}
               <span className="font-bold text-blue-600">"{taxForm.printerType}"</span>
               <br />• USB Device:{' '}
-              <span className={pairedUsbDevice ? 'text-green-600 font-bold' : 'text-gray-500'}>
+              <span className={pairedUsbDevice ? 'text-green-600 font-bold' : 'text-gray-500 dark:text-gray-400'}>
                 {pairedUsbDevice ? pairedUsbDevice.productName || 'Paired' : 'Not paired'}
               </span>
               <br />• Serial Port:{' '}
-              <span className={pairedSerialPort ? 'text-green-600 font-bold' : 'text-gray-500'}>
+              <span className={pairedSerialPort ? 'text-green-600 font-bold' : 'text-gray-500 dark:text-gray-400'}>
                 {pairedSerialPort ? 'Active' : 'Not paired'}
               </span>
             </div>
@@ -746,7 +742,7 @@ export default function SettingsClient({
             <form onSubmit={handleSaveConfig} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Printer Connection Mode</label>
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Printer Connection Mode</label>
                   <select
                     className={inp}
                     value={taxForm.printerType}
@@ -760,7 +756,7 @@ export default function SettingsClient({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Paper Roll Width</label>
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Paper Roll Width</label>
                   <select
                     className={inp}
                     value={taxForm.paperWidth}
@@ -778,7 +774,7 @@ export default function SettingsClient({
                     <p className="text-sm font-bold text-blue-900 mb-2">Network Printer Configuration</p>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Printer IP Address</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Printer IP Address</label>
                     <input
                       type="text"
                       className={inp}
@@ -788,7 +784,7 @@ export default function SettingsClient({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Printer Port (Default: 9100)</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Printer Port (Default: 9100)</label>
                     <input
                       type="number"
                       className={inp}
@@ -805,7 +801,7 @@ export default function SettingsClient({
                   { key: 'autoPrintReceipt', label: 'Auto-Print Receipt on Sale' },
                   { key: 'autoKickDrawer', label: 'Auto-Kick Drawer on Cash Sale' },
                 ].map(({ key, label }) => (
-                  <label key={key} className="flex items-center gap-2 cursor-pointer text-sm font-medium text-gray-700">
+                  <label key={key} className="flex items-center gap-2 cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">
                     <input
                       type="checkbox"
                       className="rounded"
@@ -818,7 +814,7 @@ export default function SettingsClient({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Cash Drawer Trigger Signal (Pulse Pin)</label>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Cash Drawer Trigger Signal (Pulse Pin)</label>
                 <select
                   className={inp}
                   value={taxForm.drawerPin}
@@ -842,7 +838,7 @@ export default function SettingsClient({
                   </p>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-3">
-                  <div className="flex-1 bg-white p-3 rounded-lg border border-blue-200 flex items-center justify-between shadow-sm">
+                  <div className="flex-1 bg-white dark:bg-gray-900 p-3 rounded-lg border border-blue-200 flex items-center justify-between shadow-sm">
                     <span className="text-xs font-bold text-blue-900 truncate max-w-[140px]">
                       {pairedUsbDevice ? `USB: ${pairedUsbDevice.productName || 'Printer'}` : 'No USB paired'}
                     </span>
@@ -854,7 +850,7 @@ export default function SettingsClient({
                       {pairedUsbDevice ? 'Change' : 'Pair USB'}
                     </button>
                   </div>
-                  <div className="flex-1 bg-white p-3 rounded-lg border border-blue-200 flex items-center justify-between shadow-sm">
+                  <div className="flex-1 bg-white dark:bg-gray-900 p-3 rounded-lg border border-blue-200 flex items-center justify-between shadow-sm">
                     <span className="text-xs font-bold text-blue-900 truncate max-w-[140px]">
                       {pairedSerialPort ? 'Serial (COM) Active' : 'No Serial paired'}
                     </span>
@@ -874,21 +870,21 @@ export default function SettingsClient({
                 <button
                   type="button"
                   onClick={handleTestPrint}
-                  className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold py-2 rounded-lg text-sm transition-all"
+                  className="flex-1 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-semibold py-2 rounded-lg text-sm transition-all"
                 >
                   Test Print Receipt
                 </button>
                 <button
                   type="button"
                   onClick={handlePrintShortcuts}
-                  className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold py-2 rounded-lg text-sm transition-all"
+                  className="flex-1 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-semibold py-2 rounded-lg text-sm transition-all"
                 >
                   Print POS Shortcuts
                 </button>
                 <button
                   type="button"
                   onClick={handleTestDrawer}
-                  className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold py-2 rounded-lg text-sm transition-all"
+                  className="flex-1 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-semibold py-2 rounded-lg text-sm transition-all"
                 >
                   Test Kick Drawer
                 </button>
@@ -916,12 +912,12 @@ export default function SettingsClient({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* User Directory Table */}
           <div className={`${card} lg:col-span-2`}>
-            <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+            <h2 className="text-lg font-bold text-gray-800 dark:text-gray-200 mb-4 flex items-center gap-2">
               <Users size={18} className="text-teal-600" /> User Directory
             </h2>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="text-xs font-semibold text-gray-500 border-b border-gray-200">
+                <thead className="text-xs font-semibold text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-800">
                   <tr>
                     <th className="pb-2 pr-4">Employee ID</th>
                     <th className="pb-2 pr-4">Username</th>
@@ -931,11 +927,11 @@ export default function SettingsClient({
                 </thead>
                 <tbody>
                   {initialUsers.map((user) => (
-                    <tr key={user.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
-                      <td className="py-3 pr-4 font-mono text-xs text-gray-600">
+                    <tr key={user.id} className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:bg-gray-900 transition-colors">
+                      <td className="py-3 pr-4 font-mono text-xs text-gray-600 dark:text-gray-400">
                         {editingUserId === user.id ? (
                           <input
-                            className="w-24 px-2 py-1 border border-gray-300 rounded text-xs"
+                            className="w-24 px-2 py-1 border border-gray-300 dark:border-gray-700 rounded text-xs"
                             value={editUserForm.employeeId}
                             onChange={(e) => setEditUserForm({ ...editUserForm, employeeId: e.target.value })}
                           />
@@ -943,10 +939,10 @@ export default function SettingsClient({
                           user.employeeId || '—'
                         )}
                       </td>
-                      <td className="py-3 pr-4 font-semibold text-gray-800">
+                      <td className="py-3 pr-4 font-semibold text-gray-800 dark:text-gray-200">
                         {editingUserId === user.id ? (
                           <input
-                            className="w-28 px-2 py-1 border border-gray-300 rounded text-xs"
+                            className="w-28 px-2 py-1 border border-gray-300 dark:border-gray-700 rounded text-xs"
                             value={editUserForm.username}
                             onChange={(e) => setEditUserForm({ ...editUserForm, username: e.target.value })}
                           />
@@ -957,10 +953,11 @@ export default function SettingsClient({
                       <td className="py-3 pr-4">
                         {editingUserId === user.id ? (
                           <select
-                            className="px-2 py-1 border border-gray-300 rounded text-xs"
+                            className="px-2 py-1 border border-gray-300 dark:border-gray-700 rounded text-xs"
                             value={editUserForm.role}
                             onChange={(e) => setEditUserForm({ ...editUserForm, role: e.target.value as UserRole })}
                           >
+                            <option value="viewer">Viewer</option>
                             <option value="cashier">Cashier</option>
                             <option value="manager">Manager</option>
                             <option value="director">Director</option>
@@ -1033,12 +1030,12 @@ export default function SettingsClient({
             {/* Create Staff */}
             {isAdmin && (
               <div className={card}>
-                <h3 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
+                <h3 className="font-bold text-gray-800 dark:text-gray-200 mb-4 flex items-center gap-2">
                   <Users size={16} className="text-teal-600" /> Create New Staff
                 </h3>
                 <form onSubmit={handleCreateUser} className="space-y-3">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Employee ID</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Employee ID</label>
                     <input
                       type="text"
                       className={inp}
@@ -1048,7 +1045,7 @@ export default function SettingsClient({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Username</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Username</label>
                     <input
                       type="text"
                       className={inp}
@@ -1059,12 +1056,13 @@ export default function SettingsClient({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Role</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Role</label>
                     <select
                       className={inp}
                       value={newUserForm.role}
                       onChange={(e) => setNewUserForm({ ...newUserForm, role: e.target.value as UserRole })}
                     >
+                      <option value="viewer">Viewer</option>
                       <option value="cashier">Cashier</option>
                       <option value="manager">Manager</option>
                       <option value="director">Director</option>
@@ -1072,7 +1070,7 @@ export default function SettingsClient({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Access Password</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Access Password</label>
                     <input
                       type="password"
                       className={inp}
@@ -1095,13 +1093,13 @@ export default function SettingsClient({
 
             {/* Change Password */}
             <div className={card}>
-              <h3 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
+              <h3 className="font-bold text-gray-800 dark:text-gray-200 mb-4 flex items-center gap-2">
                 <Key size={16} className="text-amber-500" /> Change User Password
               </h3>
               <form onSubmit={handleChangePassword} className="space-y-3">
                 {isAdmin && (
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Select Account</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Select Account</label>
                     <select
                       className={inp}
                       value={changePassTargetId}
@@ -1116,7 +1114,7 @@ export default function SettingsClient({
                   </div>
                 )}
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">New Password</label>
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">New Password</label>
                   <input
                     type="password"
                     className={inp}
@@ -1139,339 +1137,7 @@ export default function SettingsClient({
         </div>
       )}
 
-      {/* ════════════════════════════════════════════════════════════════════════
-          TAB 5 — Landing Page Management
-      ════════════════════════════════════════════════════════════════════════ */}
-      {activeTab === 'landing' && isManagerOrAbove && (
-        <div className="max-w-3xl mx-auto">
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
-            <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
-              <BookOpen size={18} className="text-teal-600" /> Landing Page Settings
-            </h2>
-            <form onSubmit={handleSaveConfig} className="space-y-4">
-              <div className="grid grid-cols-1 gap-8">
-                {/* Store Status / Banner */}
-                <div className="space-y-4">
-                  <h3 className="font-semibold text-gray-700 text-sm border-b pb-2">1. Header & Status</h3>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Store Status Override</label>
-                    <select
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all bg-white"
-                      value={taxForm.storeStatusOverride || 'auto'}
-                      onChange={(e) => setTaxForm({ ...taxForm, storeStatusOverride: e.target.value as any })}
-                    >
-                      <option value="auto">Auto (Based on schedule below)</option>
-                      <option value="open">Force Open</option>
-                      <option value="closed">Force Closed</option>
-                    </select>
-                    <p className="text-xs text-gray-500 mt-1">Controls the pulsing "We are Open / Closed" badge.</p>
-                  </div>
-                  {(!taxForm.storeStatusOverride || taxForm.storeStatusOverride === 'auto') && (
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1">Auto Open Time</label>
-                        <input
-                          type="time"
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all bg-white"
-                          value={taxForm.autoOpenTime ?? '10:00'}
-                          onChange={(e) => setTaxForm({ ...taxForm, autoOpenTime: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1">Auto Close Time</label>
-                        <input
-                          type="time"
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all bg-white"
-                          value={taxForm.autoCloseTime ?? '22:00'}
-                          onChange={(e) => setTaxForm({ ...taxForm, autoCloseTime: e.target.value })}
-                        />
-                      </div>
-                    </div>
-                  )}
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Hero Background Image</label>
-                    <div className="flex items-center gap-4">
-                      {taxForm.landingHeroImage && (
-                        <img src={taxForm.landingHeroImage} alt="Hero Preview" className="w-24 h-16 object-cover rounded border border-gray-200 shadow-sm" />
-                      )}
-                      <div className="flex-1">
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="w-full text-xs"
-                          onChange={async (e) => {
-                            const f = e.target.files?.[0];
-                            if (!f) return;
-                            try {
-                              const b64 = await compressHeroImageToBase64(f);
-                              setTaxForm({ ...taxForm, landingHeroImage: b64 });
-                            } catch {
-                              showMessage('Hero image compression failed.', 'error');
-                            }
-                          }}
-                        />
-                        <p className="text-xs text-gray-400 mt-1">Leaves empty to use default photo.</p>
-                        {taxForm.landingHeroImage && (
-                          <button
-                            type="button"
-                            onClick={() => setTaxForm({ ...taxForm, landingHeroImage: undefined })}
-                            className="text-xs text-red-500 hover:text-red-700 mt-2 block"
-                          >
-                            Remove Custom Hero Image
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Status Banner Text</label>
-                    <input
-                      type="text"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all bg-white"
-                      placeholder="e.g. All days 10.a.m to 10 p.m"
-                      value={taxForm.landingHoursBanner || ''}
-                      onChange={(e) => setTaxForm({ ...taxForm, landingHoursBanner: e.target.value })}
-                    />
-                  </div>
-                </div>
 
-                {/* Opening Hours List */}
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center border-b pb-2">
-                    <h3 className="font-semibold text-gray-700 text-sm">2. Opening Hours (Contact Section)</h3>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const cur = taxForm.landingHoursList || [];
-                        setTaxForm({ ...taxForm, landingHoursList: [...cur, { label: '', hours: '' }] });
-                      }}
-                      className="text-xs flex items-center gap-1 text-teal-600 hover:text-teal-800"
-                    >
-                      <Plus size={14} /> Add Row
-                    </button>
-                  </div>
-                  {(taxForm.landingHoursList || []).map((hr, i) => (
-                    <div key={i} className="flex gap-2 items-center">
-                      <input
-                        type="text"
-                        placeholder="e.g. Monday - Friday"
-                        className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
-                        value={hr.label}
-                        onChange={(e) => {
-                          const arr = [...(taxForm.landingHoursList || [])];
-                          arr[i].label = e.target.value;
-                          setTaxForm({ ...taxForm, landingHoursList: arr });
-                        }}
-                      />
-                      <input
-                        type="text"
-                        placeholder="e.g. 10:00 AM - 10:00 PM"
-                        className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
-                        value={hr.hours}
-                        onChange={(e) => {
-                          const arr = [...(taxForm.landingHoursList || [])];
-                          arr[i].hours = e.target.value;
-                          setTaxForm({ ...taxForm, landingHoursList: arr });
-                        }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const arr = [...(taxForm.landingHoursList || [])];
-                          arr.splice(i, 1);
-                          setTaxForm({ ...taxForm, landingHoursList: arr });
-                        }}
-                        className="p-2 text-red-500 hover:bg-red-50 rounded"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  ))}
-                  {(!taxForm.landingHoursList || taxForm.landingHoursList.length === 0) && (
-                    <p className="text-xs text-gray-400 italic">Using default hours. Click "Add Row" to override.</p>
-                  )}
-                </div>
-
-                {/* Activities */}
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center border-b pb-2">
-                    <h3 className="font-semibold text-gray-700 text-sm">3. Park Activities</h3>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const cur = taxForm.landingActivities || [];
-                        setTaxForm({ ...taxForm, landingActivities: [...cur, { title: '', description: '', image: '' }] });
-                      }}
-                      className="text-xs flex items-center gap-1 text-teal-600 hover:text-teal-800"
-                    >
-                      <Plus size={14} /> Add Activity
-                    </button>
-                  </div>
-                  {(taxForm.landingActivities || []).map((act, i) => (
-                    <div key={i} className="p-3 border border-gray-200 rounded-lg space-y-3 bg-gray-50 relative">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const arr = [...(taxForm.landingActivities || [])];
-                          arr.splice(i, 1);
-                          setTaxForm({ ...taxForm, landingActivities: arr });
-                        }}
-                        className="absolute top-3 right-3 text-red-500 hover:text-red-700"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1">Title</label>
-                        <input
-                          type="text"
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
-                          value={act.title}
-                          onChange={(e) => {
-                            const arr = [...(taxForm.landingActivities || [])];
-                            arr[i].title = e.target.value;
-                            setTaxForm({ ...taxForm, landingActivities: arr });
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1">Description</label>
-                        <textarea
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white min-h-[60px]"
-                          value={act.description}
-                          onChange={(e) => {
-                            const arr = [...(taxForm.landingActivities || [])];
-                            arr[i].description = e.target.value;
-                            setTaxForm({ ...taxForm, landingActivities: arr });
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1">Image</label>
-                        <div className="flex items-center gap-3">
-                          {act.image && (
-                            <img src={act.image} alt="Preview" className="w-16 h-16 object-cover rounded shadow-sm" />
-                          )}
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="text-xs"
-                            onChange={async (e) => {
-                              const f = e.target.files?.[0];
-                              if (!f) return;
-                              try {
-                                const b64 = await compressWebImageToBase64(f);
-                                const arr = [...(taxForm.landingActivities || [])];
-                                arr[i].image = b64;
-                                setTaxForm({ ...taxForm, landingActivities: arr });
-                              } catch {
-                                showMessage('Image compression failed.', 'error');
-                              }
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {(!taxForm.landingActivities || taxForm.landingActivities.length === 0) && (
-                    <p className="text-xs text-gray-400 italic">Using default activities. Click "Add Activity" to override.</p>
-                  )}
-                </div>
-
-                {/* Gallery */}
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center border-b pb-2">
-                    <h3 className="font-semibold text-gray-700 text-sm">4. Gallery Photos</h3>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const cur = taxForm.landingGallery || [];
-                        setTaxForm({ ...taxForm, landingGallery: [...cur, { src: '', alt: '', size: 'medium' }] });
-                      }}
-                      className="text-xs flex items-center gap-1 text-teal-600 hover:text-teal-800"
-                    >
-                      <Plus size={14} /> Add Photo
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {(taxForm.landingGallery || []).map((img, i) => (
-                      <div key={i} className="p-3 border border-gray-200 rounded-lg space-y-3 bg-gray-50 relative">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const arr = [...(taxForm.landingGallery || [])];
-                            arr.splice(i, 1);
-                            setTaxForm({ ...taxForm, landingGallery: arr });
-                          }}
-                          className="absolute top-2 right-2 p-1 bg-white rounded-full text-red-500 hover:text-red-700 shadow-sm"
-                        >
-                          <X size={14} />
-                        </button>
-                        <div className="flex flex-col gap-2">
-                          {img.src ? (
-                            <img src={img.src} alt="Preview" className="w-full h-24 object-cover rounded shadow-sm border border-gray-200" />
-                          ) : (
-                            <div className="w-full h-24 bg-gray-200 rounded flex items-center justify-center text-xs text-gray-400">No Image</div>
-                          )}
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="text-xs w-full"
-                            onChange={async (e) => {
-                              const f = e.target.files?.[0];
-                              if (!f) return;
-                              try {
-                                const b64 = await compressWebImageToBase64(f);
-                                const arr = [...(taxForm.landingGallery || [])];
-                                arr[i].src = b64;
-                                setTaxForm({ ...taxForm, landingGallery: arr });
-                              } catch {
-                                showMessage('Image compression failed.', 'error');
-                              }
-                            }}
-                          />
-                        </div>
-                        <input
-                          type="text"
-                          placeholder="Alt text (e.g. Park landscape)"
-                          className="w-full px-2 py-1 border border-gray-300 rounded text-xs bg-white"
-                          value={img.alt}
-                          onChange={(e) => {
-                            const arr = [...(taxForm.landingGallery || [])];
-                            arr[i].alt = e.target.value;
-                            setTaxForm({ ...taxForm, landingGallery: arr });
-                          }}
-                        />
-                        <select
-                          className="w-full px-2 py-1 border border-gray-300 rounded text-xs bg-white"
-                          value={img.size}
-                          onChange={(e) => {
-                            const arr = [...(taxForm.landingGallery || [])];
-                            arr[i].size = e.target.value as 'large' | 'medium';
-                            setTaxForm({ ...taxForm, landingGallery: arr });
-                          }}
-                        >
-                          <option value="medium">Medium Size Tile</option>
-                          <option value="large">Large Size Tile</option>
-                        </select>
-                      </div>
-                    ))}
-                  </div>
-                  {(!taxForm.landingGallery || taxForm.landingGallery.length === 0) && (
-                    <p className="text-xs text-gray-400 italic">Using default gallery images. Click "Add Photo" to override.</p>
-                  )}
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={isPending}
-                className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-2.5 rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-60"
-              >
-                <Save size={16} /> Save Landing Page Settings
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

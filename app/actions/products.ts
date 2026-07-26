@@ -1,20 +1,35 @@
 'use server';
 
-import { db } from '@/lib/db';
-import { products, categories, orderItems } from '@/lib/db/schema';
-import { eq } from 'drizzle-orm';
+import { connectDb } from '@/lib/db';
+import { Product, Category, Order } from '@/lib/db/schema';
 import { revalidatePath } from 'next/cache';
 import { getSession } from '@/lib/auth';
+import { v2 as cloudinary } from 'cloudinary';
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
 
 export async function getProducts() {
-  return await db.query.products.findMany({
-    orderBy: (products, { asc }) => [asc(products.name)],
+  await connectDb();
+  const products = await Product.find().sort({ name: 1 }).lean();
+  return products.map((p: any) => {
+    p.id = p._id.toString();
+    p.categoryId = p.categoryId.toString();
+    delete p._id;
+    return p;
   });
 }
 
 export async function getCategories() {
-  return await db.query.categories.findMany({
-    orderBy: (categories, { asc }) => [asc(categories.id)],
+  await connectDb();
+  const categories = await Category.find().sort({ name: 1 }).lean();
+  return categories.map((c: any) => {
+    c.id = c._id.toString();
+    delete c._id;
+    return c;
   });
 }
 
@@ -24,7 +39,7 @@ export async function createProduct(formData: FormData) {
 
   const name = formData.get('name') as string;
   const pricingType = formData.get('pricingType') as string;
-  const categoryId = Number.parseInt(formData.get('categoryId') as string, 10);
+  const categoryId = formData.get('categoryId') as string;
   const imageUrl = formData.get('imageUrl') as string;
 
   let priceStr: string | null = null;
@@ -44,14 +59,23 @@ export async function createProduct(formData: FormData) {
   if (!name || !priceStr || !categoryId) return { error: 'Missing required fields' };
 
   try {
-    await db.insert(products).values({
+    let finalImageUrl = imageUrl || '/spicy-shrimp-rice.png';
+    if (imageUrl && imageUrl.startsWith('data:image')) {
+      const uploadRes = await cloudinary.uploader.upload(imageUrl, {
+        folder: 'pos_products',
+      });
+      finalImageUrl = uploadRes.secure_url;
+    }
+
+    await connectDb();
+    await Product.create({
       name,
       price: priceStr,
       smallPrice: smallPrice || null,
       mediumPrice: mediumPrice || null,
       largePrice: largePrice || null,
       categoryId,
-      imageUrl: imageUrl || '/spicy-shrimp-rice.png', // Default image
+      imageUrl: finalImageUrl,
     });
     revalidatePath('/');
     revalidatePath('/admin/products');
@@ -64,17 +88,21 @@ export async function createProduct(formData: FormData) {
   }
 }
 
-export async function deleteProduct(id: number) {
+export async function deleteProduct(id: string) {
   const session = await getSession();
   if (!session || !['admin', 'manager', 'director'].includes(session.role)) return { error: 'Unauthorized' };
 
   try {
-    // Force delete any order items associated with this product to bypass the foreign key constraint
-    // This will remove the item from historical receipts
-    await db.delete(orderItems).where(eq(orderItems.productId, id));
+    await connectDb();
+    // Remove the product from any order items. 
+    // Mongoose doesn't have cascading deletes, so we'll pull it from orders that contain it, or just delete it.
+    await Order.updateMany(
+      { 'items.productId': id },
+      { $pull: { items: { productId: id } } }
+    );
     
     // Now delete the product itself
-    await db.delete(products).where(eq(products.id, id));
+    await Product.findByIdAndDelete(id);
     
     revalidatePath('/');
     revalidatePath('/admin/products');
@@ -95,7 +123,8 @@ export async function createCategory(formData: FormData) {
   if (!name) return { error: 'Name is required' };
 
   try {
-    await db.insert(categories).values({ name });
+    await connectDb();
+    await Category.create({ name });
     revalidatePath('/');
     return { success: true };
   } catch (error) {
@@ -104,12 +133,17 @@ export async function createCategory(formData: FormData) {
   }
 }
 
-export async function deleteCategory(id: number) {
+export async function deleteCategory(id: string) {
   const session = await getSession();
   if (!session || !['admin', 'manager', 'director'].includes(session.role)) return { error: 'Unauthorized' };
 
   try {
-    await db.delete(categories).where(eq(categories.id, id));
+    await connectDb();
+    // Check if products exist in category
+    const count = await Product.countDocuments({ categoryId: id });
+    if (count > 0) return { error: 'Failed to delete category. Make sure it has no products.' };
+    
+    await Category.findByIdAndDelete(id);
     revalidatePath('/');
     revalidatePath('/admin/products');
     revalidatePath('/menu');
@@ -117,11 +151,11 @@ export async function deleteCategory(id: number) {
     return { success: true };
   } catch (error) {
     console.error(error);
-    return { error: 'Failed to delete category. Make sure it has no products.' };
+    return { error: 'Failed to delete category' };
   }
 }
 
-export async function updateCategory(id: number, formData: FormData) {
+export async function updateCategory(id: string, formData: FormData) {
   const session = await getSession();
   if (!session || !['admin', 'manager', 'director'].includes(session.role)) return { error: 'Unauthorized' };
 
@@ -129,7 +163,8 @@ export async function updateCategory(id: number, formData: FormData) {
   if (!name) return { error: 'Name is required' };
 
   try {
-    await db.update(categories).set({ name }).where(eq(categories.id, id));
+    await connectDb();
+    await Category.findByIdAndUpdate(id, { name });
     revalidatePath('/');
     revalidatePath('/admin/products');
     revalidatePath('/menu');
@@ -141,13 +176,13 @@ export async function updateCategory(id: number, formData: FormData) {
   }
 }
 
-export async function updateProduct(id: number, formData: FormData) {
+export async function updateProduct(id: string, formData: FormData) {
   const session = await getSession();
   if (!session || !['admin', 'manager', 'director'].includes(session.role)) return { error: 'Unauthorized' };
 
   const name = formData.get('name') as string;
   const pricingType = formData.get('pricingType') as string;
-  const categoryId = Number.parseInt(formData.get('categoryId') as string, 10);
+  const categoryId = formData.get('categoryId') as string;
   const imageUrl = formData.get('imageUrl') as string;
 
   let priceStr: string | null = null;
@@ -167,18 +202,30 @@ export async function updateProduct(id: number, formData: FormData) {
   if (!name || !priceStr || !categoryId) return { error: 'Missing required fields' };
 
   try {
-    await db
-      .update(products)
-      .set({ 
-        name, 
-        price: priceStr, 
-        smallPrice: smallPrice || null,
-        mediumPrice: mediumPrice || null,
-        largePrice: largePrice || null,
-        categoryId, 
-        imageUrl: imageUrl || undefined 
-      })
-      .where(eq(products.id, id));
+    await connectDb();
+    
+    let finalImageUrl = imageUrl;
+    if (imageUrl && imageUrl.startsWith('data:image')) {
+      const uploadRes = await cloudinary.uploader.upload(imageUrl, {
+        folder: 'pos_products',
+      });
+      finalImageUrl = uploadRes.secure_url;
+    }
+
+    const updatePayload: any = { 
+      name, 
+      price: priceStr, 
+      smallPrice: smallPrice || null,
+      mediumPrice: mediumPrice || null,
+      largePrice: largePrice || null,
+      categoryId, 
+    };
+    if (finalImageUrl) {
+      updatePayload.imageUrl = finalImageUrl;
+    }
+
+    await Product.findByIdAndUpdate(id, updatePayload);
+
     revalidatePath('/');
     revalidatePath('/admin/products');
     revalidatePath('/menu');
@@ -190,17 +237,15 @@ export async function updateProduct(id: number, formData: FormData) {
   }
 }
 
-export async function toggleProductAvailability(id: number, isAvailable: boolean) {
+export async function toggleProductAvailability(id: string, isAvailable: boolean) {
   const session = await getSession();
   if (!session || !['admin', 'manager', 'director', 'cashier'].includes(session.role)) {
     return { error: 'Unauthorized' };
   }
 
   try {
-    await db
-      .update(products)
-      .set({ isAvailable })
-      .where(eq(products.id, id));
+    await connectDb();
+    await Product.findByIdAndUpdate(id, { isAvailable });
     revalidatePath('/');
     revalidatePath('/menu');
     revalidatePath('/settings');
@@ -210,4 +255,3 @@ export async function toggleProductAvailability(id: number, isAvailable: boolean
     return { error: 'Failed to update availability' };
   }
 }
-

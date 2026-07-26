@@ -1,8 +1,7 @@
 'use server';
 
-import { db } from '@/lib/db';
-import { customers, orders, orderItems, products } from '@/lib/db/schema';
-import { eq, desc } from 'drizzle-orm';
+import { connectDb } from '@/lib/db';
+import { Customer, Order } from '@/lib/db/schema';
 import { getSession } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
 
@@ -11,10 +10,15 @@ export async function getCustomerByPhone(phone: string) {
   if (!session) return { error: 'Unauthorized' };
 
   try {
-    const customer = await db.query.customers.findFirst({
-      where: eq(customers.phone, phone),
-    });
-    return { data: customer || null };
+    await connectDb();
+    const customer = await Customer.findOne({ phone }).lean();
+    if (customer) {
+      const data = customer as any;
+      data.id = data._id.toString();
+      delete data._id;
+      return { data };
+    }
+    return { data: null };
   } catch (err: any) {
     console.error('getCustomerByPhone error:', err);
     return { error: 'Failed to fetch customer' };
@@ -26,17 +30,21 @@ export async function createCustomer(payload: { name?: string; phone: string; em
   if (!session) return { error: 'Unauthorized' };
 
   try {
-    const [newCustomer] = await db.insert(customers).values({
+    await connectDb();
+    const newCustomer = await Customer.create({
       name: payload.name || null,
       phone: payload.phone,
       email: payload.email || null,
-    }).returning();
+    });
     
     revalidatePath('/customers');
-    return { data: newCustomer };
+    const data = newCustomer.toObject();
+    data.id = data._id.toString();
+    delete data._id;
+    return { data };
   } catch (err: any) {
     console.error('createCustomer error:', err);
-    if (err.message?.includes('duplicate key value') || err.message?.includes('unique constraint')) {
+    if (err.code === 11000) {
       return { error: 'A customer with this phone or email already exists' };
     }
     return { error: 'Failed to create customer' };
@@ -48,57 +56,48 @@ export async function getAllCustomers() {
   if (!session) return { error: 'Unauthorized' };
 
   try {
-    const allCustomers = await db.query.customers.findMany({
-      orderBy: [desc(customers.createdAt)],
+    await connectDb();
+    const allCustomers = await Customer.find().sort({ createdAt: -1 }).lean();
+    const data = allCustomers.map((c: any) => {
+      c.id = c._id.toString();
+      delete c._id;
+      return c;
     });
-    return { data: allCustomers };
+    return { data };
   } catch (err: any) {
     console.error('getAllCustomers error:', err);
     return { error: 'Failed to fetch customers' };
   }
 }
 
-export async function getCustomerOrderHistory(customerId: number) {
+export async function getCustomerOrderHistory(customerId: string) {
   const session = await getSession();
   if (!session) return { error: 'Unauthorized' };
 
   try {
-    const rawData = await db
-      .select({
-        order: orders,
-        item: orderItems,
-        product: products,
-      })
-      .from(orders)
-      .leftJoin(orderItems, eq(orders.id, orderItems.orderId))
-      .leftJoin(products, eq(orderItems.productId, products.id))
-      .where(eq(orders.customerId, customerId))
-      .orderBy(desc(orders.createdAt));
+    await connectDb();
+    const orders = await Order.find({ customerId })
+      .populate('items.productId')
+      .sort({ createdAt: -1 })
+      .lean();
 
-    const orderMap = new Map<number, any>();
+    const result = orders.map((o: any) => {
+      const itemsCount = o.items ? o.items.reduce((sum: number, item: any) => sum + item.quantity, 0) : 0;
+      const _itemDetails = o.items ? o.items.map((item: any) => {
+        const sizeStr = item.size ? ` (${item.size})` : '';
+        const name = item.productId ? item.productId.name : 'Unknown';
+        return `${item.quantity}x ${name}${sizeStr}`;
+      }) : [];
 
-    for (const row of rawData) {
-      const o = row.order;
-      if (!orderMap.has(o.id)) {
-        orderMap.set(o.id, {
-          ...o,
-          itemsCount: 0,
-          _itemDetails: [] as string[],
-        });
-      }
+      o.id = o._id.toString();
+      delete o._id;
 
-      const mapItem = orderMap.get(o.id);
-      if (row.item && row.product) {
-        mapItem.itemsCount += row.item.quantity;
-        const sizeStr = row.item.size ? ` (${row.item.size})` : '';
-        mapItem._itemDetails.push(`${row.item.quantity}x ${row.product.name}${sizeStr}`);
-      }
-    }
-
-    const result = Array.from(orderMap.values()).map(o => ({
-      ...o,
-      itemsDetail: o._itemDetails.join(', '),
-    }));
+      return {
+        ...o,
+        itemsCount,
+        itemsDetail: _itemDetails.join(', '),
+      };
+    });
 
     return { data: result };
   } catch (err: any) {
@@ -114,58 +113,67 @@ export async function searchCustomers(query: string) {
   if (!query || query.trim() === '') return { data: [] };
 
   try {
-    const rawQuery = query.trim().toLowerCase();
-    const result = await db.query.customers.findMany({
-      where: (customers, { or, ilike }) => or(
-        ilike(customers.phone, `%${rawQuery}%`),
-        ilike(customers.name, `%${rawQuery}%`)
-      ),
-      limit: 5,
+    await connectDb();
+    const rawQuery = query.trim();
+    const result = await Customer.find({
+      $or: [
+        { phone: { $regex: rawQuery, $options: 'i' } },
+        { name: { $regex: rawQuery, $options: 'i' } }
+      ]
+    }).limit(5).lean();
+
+    const data = result.map((c: any) => {
+      c.id = c._id.toString();
+      delete c._id;
+      return c;
     });
-    return { data: result };
+
+    return { data };
   } catch (err: any) {
     console.error('searchCustomers error:', err);
     return { error: 'Failed to search customers' };
   }
 }
 
-export async function updateCustomer(id: number, payload: { name?: string; phone: string; email?: string }) {
+export async function updateCustomer(id: string, payload: { name?: string; phone: string; email?: string }) {
   const session = await getSession();
   if (!session) return { error: 'Unauthorized' };
 
   try {
-    const [updated] = await db.update(customers)
-      .set({
-        name: payload.name || null,
-        phone: payload.phone,
-        email: payload.email || null,
-      })
-      .where(eq(customers.id, id))
-      .returning();
+    await connectDb();
+    const updated = await Customer.findByIdAndUpdate(id, {
+      name: payload.name || null,
+      phone: payload.phone,
+      email: payload.email || null,
+    }, { new: true });
       
     revalidatePath('/customers');
-    return { data: updated };
+    if (updated) {
+      const data = updated.toObject();
+      data.id = data._id.toString();
+      delete data._id;
+      return { data };
+    }
+    return { error: 'Customer not found' };
   } catch (err: any) {
     console.error('updateCustomer error:', err);
-    if (err.message?.includes('duplicate key value') || err.message?.includes('unique constraint')) {
+    if (err.code === 11000) {
       return { error: 'A customer with this phone or email already exists' };
     }
     return { error: 'Failed to update customer' };
   }
 }
 
-export async function deleteCustomer(id: number) {
+export async function deleteCustomer(id: string) {
   const session = await getSession();
   if (!session) return { error: 'Unauthorized' };
 
   try {
+    await connectDb();
     // Un-link orders so financial reports remain accurate
-    await db.update(orders)
-      .set({ customerId: null })
-      .where(eq(orders.customerId, id));
+    await Order.updateMany({ customerId: id }, { $unset: { customerId: "" } });
 
-    await db.delete(customers)
-      .where(eq(customers.id, id));
+    await Customer.findByIdAndDelete(id);
       
     revalidatePath('/customers');
     return { success: true };

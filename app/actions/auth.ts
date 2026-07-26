@@ -1,8 +1,7 @@
 'use server';
 
-import { db } from '@/lib/db';
-import { users } from '@/lib/db/schema';
-import { eq } from 'drizzle-orm';
+import { connectDb } from '@/lib/db';
+import { User } from '@/lib/db/schema';
 import * as bcrypt from 'bcryptjs';
 import { signToken } from '@/lib/auth';
 import { cookies } from 'next/headers';
@@ -16,9 +15,8 @@ export async function login(formData: FormData) {
   }
 
   try {
-    const user = await db.query.users.findFirst({
-      where: eq(users.username, username),
-    });
+    await connectDb();
+    const user = await User.findOne({ username });
 
     if (!user) {
       return { error: 'Invalid credentials' };
@@ -31,7 +29,7 @@ export async function login(formData: FormData) {
     }
 
     const token = await signToken({
-      userId: user.id,
+      userId: user._id.toString(),
       role: user.role,
       username: user.username,
     });

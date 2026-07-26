@@ -18,7 +18,7 @@ export default async function Page() {
   ]);
 
   return (
-    <div className="flex h-screen bg-gray-100">
+    <div className="flex h-screen bg-gray-100 dark:bg-gray-800">
       {/* Sidebar */}
       <Sidebar role={session.role} />
 

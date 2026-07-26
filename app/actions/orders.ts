@@ -1,22 +1,18 @@
 'use server';
 
-import { db } from '@/lib/db';
-import { orders, orderItems, products, posConfig, customers } from '@/lib/db/schema';
+import { connectDb } from '@/lib/db';
+import { Order, PosConfig, CashDrop } from '@/lib/db/schema';
 import { getSession } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
-import { count, desc, eq, and, gte } from 'drizzle-orm';
 
 // Helper to get the start time for the dashboard.
-// We return the actual manual dashboard start time so that a session continues until manually ended.
-// This prevents past orders from becoming orphaned if the user forgets to click "End Session" at night.
 async function getDashboardStartTime() {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
   try {
-    const row = await db.query.posConfig.findFirst({
-      where: eq(posConfig.key, 'dashboard_start_time'),
-    });
+    await connectDb();
+    const row = await PosConfig.findOne({ key: 'dashboard_start_time' });
     if (row && row.value) {
       return new Date(row.value);
     }
@@ -30,19 +26,19 @@ export async function getRecentOrders() {
   const session = await getSession();
   if (!session) return [];
 
-  return await db
-    .select({
-      id: orders.id,
-      status: orders.status,
-      totalAmount: orders.totalAmount,
-      createdAt: orders.createdAt,
-      items: count(orderItems.id),
-    })
-    .from(orders)
-    .leftJoin(orderItems, eq(orders.id, orderItems.orderId))
-    .groupBy(orders.id)
-    .orderBy(desc(orders.createdAt))
-    .limit(3);
+  await connectDb();
+  const orders = await Order.find()
+    .sort({ createdAt: -1 })
+    .limit(3)
+    .lean();
+
+  return orders.map((o: any) => ({
+    id: o._id.toString(),
+    status: o.status,
+    totalAmount: o.totalAmount,
+    createdAt: o.createdAt,
+    items: o.items ? o.items.length : 0,
+  }));
 }
 
 export async function getOrders() {
@@ -51,76 +47,64 @@ export async function getOrders() {
 
   const startTime = await getDashboardStartTime();
 
-  const rawData = await db
-    .select({
-      order: orders,
-      item: orderItems,
-      product: products,
-      customer: customers,
-    })
-    .from(orders)
-    .leftJoin(orderItems, eq(orders.id, orderItems.orderId))
-    .leftJoin(products, eq(orderItems.productId, products.id))
-    .leftJoin(customers, eq(orders.customerId, customers.id))
-    .where(gte(orders.createdAt, startTime))
-    .orderBy(desc(orders.createdAt));
+  await connectDb();
+  const rawOrders = await Order.find({ createdAt: { $gte: startTime } })
+    .populate('customerId')
+    .populate('items.productId')
+    .sort({ createdAt: -1 })
+    .limit(500)
+    .lean();
 
-  // Group by order in memory
-  const orderMap = new Map<number, any>();
+  return rawOrders.map((o: any) => {
+    let itemsCount = 0;
+    const _itemDetails: string[] = [];
+    const cartItems: any[] = [];
 
-  for (const row of rawData) {
-    const o = row.order;
-    if (!orderMap.has(o.id)) {
-      orderMap.set(o.id, {
-        id: o.id,
-        orderNumber: o.orderNumber,
-        status: o.status,
-        orderType: o.orderType,
-        paymentMethod: o.paymentMethod,
-        subtotal: o.subtotal,
-        taxAmount: o.taxAmount,
-        serviceCharge: o.serviceCharge,
-        discount: o.discount,
-        refundAmount: o.refundAmount,
-        refundMethod: o.refundMethod,
-        totalAmount: o.totalAmount,
-        createdAt: o.createdAt,
-        customerName: row.customer ? (row.customer.name || row.customer.phone) : null,
-        itemsCount: 0,
-        _itemDetails: [] as string[],
-        cartItems: [] as any[],
-      });
+    if (o.items) {
+      for (const item of o.items) {
+        itemsCount += item.quantity;
+        const sizeStr = item.size ? ` (${item.size})` : '';
+        const prodName = item.productId ? item.productId.name : 'Unknown Product';
+        const prodId = item.productId ? item.productId._id.toString() : 'unknown';
+        
+        _itemDetails.push(`${item.quantity}x ${prodName}${sizeStr}`);
+        
+        cartItems.push({
+          id: `${prodId}-${item.size || 'reg'}`,
+          productId: prodId,
+          name: prodName,
+          price: parseFloat(item.price),
+          quantity: item.quantity,
+          size: item.size,
+        });
+      }
     }
 
-    const mapItem = orderMap.get(o.id);
-    if (row.item && row.product) {
-      mapItem.itemsCount += row.item.quantity;
-      const sizeStr = row.item.size ? ` (${row.item.size})` : '';
-      mapItem._itemDetails.push(`${row.item.quantity}x ${row.product.name}${sizeStr}`);
-      mapItem.cartItems.push({
-        id: `${row.item.productId}-${row.item.size || 'reg'}`,
-        productId: row.item.productId,
-        name: row.product.name,
-        price: parseFloat(row.item.price),
-        quantity: row.item.quantity,
-        size: row.item.size,
-      });
-    }
-  }
-
-  // Convert map to array and format itemsDetail string
-  return Array.from(orderMap.values()).map(o => ({
-    ...o,
-    items: o.itemsCount,
-    itemsDetail: o._itemDetails.join(', '),
-  }));
+    return {
+      id: o._id.toString(),
+      orderNumber: o.orderNumber,
+      status: o.status,
+      orderType: o.orderType,
+      paymentMethod: o.paymentMethod,
+      subtotal: o.subtotal,
+      taxAmount: o.taxAmount,
+      serviceCharge: o.serviceCharge,
+      discount: o.discount,
+      refundAmount: o.refundAmount,
+      refundMethod: o.refundMethod,
+      totalAmount: o.totalAmount,
+      createdAt: o.createdAt,
+      customerName: o.customerId ? (o.customerId.name || o.customerId.phone) : null,
+      cashierName: o.cashierName || null,
+      itemsCount: itemsCount,
+      items: itemsCount,
+      itemsDetail: _itemDetails.join(', '),
+      cartItems: cartItems,
+    };
+  });
 }
 
-/**
- * Legacy simple checkout — used by the original cart-panel flow.
- * Kept for backward-compat with admin pages.
- */
-export async function createOrder(items: { productId: number; quantity: number; price: string; size?: string }[]) {
+export async function createOrder(items: { productId: string; quantity: number; price: string; size?: string }[]) {
   const session = await getSession();
   if (!session) return { error: 'Unauthorized' };
 
@@ -128,39 +112,28 @@ export async function createOrder(items: { productId: number; quantity: number; 
 
   try {
     const subtotal = items.reduce((sum, item) => sum + (Number.parseFloat(item.price) * item.quantity), 0);
-    const totalAmount = subtotal;
+    const totalAmount = subtotal.toFixed(2);
 
-    const [newOrder] = await db.insert(orders).values({
-      totalAmount: totalAmount.toFixed(2),
+    await connectDb();
+    const newOrder = await Order.create({
+      totalAmount: totalAmount,
       status: 'completed',
-    }).returning();
-
-    const itemsToInsert = items.map(item => ({
-      orderId: newOrder.id,
-      productId: item.productId,
-      size: item.size,
-      quantity: item.quantity,
-      price: item.price,
-    }));
-
-    await db.insert(orderItems).values(itemsToInsert);
+      items: items
+    });
 
     revalidatePath('/');
     revalidatePath('/orders');
     revalidatePath('/reports');
-    return { success: true, orderId: newOrder.id };
+    return { success: true, orderId: newOrder._id.toString() };
   } catch (error) {
     console.error(error);
     return { error: 'Failed to create order' };
   }
 }
 
-/**
- * Full POS checkout — called by the new POS client with complete order data.
- */
 export async function createFullOrder(payload: {
   orderNumber?: string;
-  items: { productId: number; quantity: number; price: string; size?: string }[];
+  items: { productId: string; quantity: number; price: string; size?: string }[];
   subtotal?: number;
   taxAmount?: number;
   serviceCharge?: number;
@@ -170,7 +143,7 @@ export async function createFullOrder(payload: {
   orderType?: string;
   paymentMethod?: string;
   notes?: string;
-  customerId?: number;
+  customerId?: string;
 }) {
   const session = await getSession();
   if (!session) return { error: 'Unauthorized' };
@@ -178,7 +151,9 @@ export async function createFullOrder(payload: {
   if (!payload.items || payload.items.length === 0) return { error: 'No items in order' };
 
   try {
-    const [newOrder] = await db.insert(orders).values({
+    await connectDb();
+    
+    const newOrder = await Order.create({
       orderNumber: payload.orderNumber,
       subtotal: payload.subtotal ? payload.subtotal.toFixed(2) : undefined,
       taxAmount: payload.taxAmount ? payload.taxAmount.toFixed(2) : undefined,
@@ -188,45 +163,39 @@ export async function createFullOrder(payload: {
       status: payload.status,
       orderType: payload.orderType || 'Takeaway',
       paymentMethod: payload.paymentMethod || 'Cash',
+      notes: payload.notes,
       customerId: payload.customerId,
-    }).returning();
-
-    const itemsToInsert = payload.items.map(item => ({
-      orderId: newOrder.id,
-      productId: item.productId,
-      size: item.size ?? null,
-      quantity: item.quantity,
-      price: item.price,
-    }));
-
-    await db.insert(orderItems).values(itemsToInsert);
+      cashierName: session.username,
+      items: payload.items.map(item => ({
+        productId: item.productId,
+        size: item.size || 'reg',
+        quantity: item.quantity,
+        price: item.price,
+      }))
+    });
 
     revalidatePath('/');
     revalidatePath('/orders');
     revalidatePath('/reports');
     revalidatePath('/dashboard');
-    return { success: true, orderId: newOrder.id };
+    return { success: true, orderId: newOrder._id.toString() };
   } catch (error) {
     console.error(error);
     return { error: 'Failed to create order' };
   }
 }
 
-/**
- * Marks an order as refunded (partially or fully) in the database
- */
-export async function refundOrder(orderId: number, refundAmount: number, refundMethod: string) {
+export async function refundOrder(orderId: string, refundAmount: number, refundMethod: string) {
   const session = await getSession();
   if (!session) return { error: 'Unauthorized' };
 
   try {
-    await db.update(orders)
-      .set({ 
-        status: 'refunded',
-        refundAmount: refundAmount.toFixed(2),
-        refundMethod: refundMethod 
-      })
-      .where(eq(orders.id, orderId));
+    await connectDb();
+    await Order.findByIdAndUpdate(orderId, {
+      status: 'refunded',
+      refundAmount: refundAmount.toFixed(2),
+      refundMethod: refundMethod 
+    });
       
     revalidatePath('/');
     revalidatePath('/orders');
@@ -239,28 +208,25 @@ export async function refundOrder(orderId: number, refundAmount: number, refundM
   }
 }
 
-/**
- * Aggregates order data for the Dashboard view
- */
 export async function getDashboardStats() {
   const session = await getSession();
   if (!session) return null;
 
   try {
     const startTime = await getDashboardStartTime();
+    await connectDb();
     
-    const rawData = await db
-      .select({
-        order: orders,
-        item: orderItems,
-        product: products,
-      })
-      .from(orders)
-      .leftJoin(orderItems, eq(orders.id, orderItems.orderId))
-      .leftJoin(products, eq(orderItems.productId, products.id))
-      .where(gte(orders.createdAt, startTime));
+    const rawOrders = await Order.find({ createdAt: { $gte: startTime } })
+      .populate('items.productId')
+      .sort({ createdAt: -1 })
+      .limit(1000)
+      .lean();
+      
+    if (rawOrders.length === 0) return null;
 
-    const orderMap = new Map<number, any>();
+    const rawCashDrops = await CashDrop.find({ createdAt: { $gte: startTime } }).lean();
+    const totalCashDrops = rawCashDrops.reduce((sum, drop: any) => sum + parseFloat(drop.amount || '0'), 0);
+
     const itemSalesMap = new Map<string, { name: string; quantity: number; revenue: number }>();
 
     let totalAmount = 0;
@@ -279,83 +245,86 @@ export async function getDashboardStats() {
     const config = await getServerConfig();
     const ssclPct = parseFloat(String(config.ssclPercentage || '0'));
 
-    for (const row of rawData) {
-      const o = row.order;
-      
-      // Process each order only once
-      if (!orderMap.has(o.id)) {
-        orderMap.set(o.id, true);
+    for (const o of rawOrders) {
+      const amt = parseFloat((o as any).totalAmount || '0');
+      let finalAmt = amt;
+
+      if ((o as any).status === 'completed' || (o as any).status === 'refunded') {
+        const refAmt = parseFloat((o as any).refundAmount || '0');
         
-        const amt = parseFloat(o.totalAmount || '0');
-        let finalAmt = amt;
+        const oTax = parseFloat((o as any).taxAmount || '0');
+        const oServ = parseFloat((o as any).serviceCharge || '0');
+        const oDisc = parseFloat((o as any).discount || '0');
 
-        if (o.status === 'completed' || o.status === 'refunded') {
-          const refAmt = parseFloat(o.refundAmount || '0');
-          
-          const oTax = parseFloat(o.taxAmount || '0');
-          const oServ = parseFloat(o.serviceCharge || '0');
-          const oDisc = parseFloat(o.discount || '0');
+        if (refAmt < amt) {
+            orderCount++;
+            totalTax += oTax;
+            const calculatedSscl = oTax > 0 ? (parseFloat((o as any).subtotal || '0') + oServ) * (ssclPct / 100) : 0;
+            const sscl = Math.min(calculatedSscl, oTax);
+            totalSSCL += sscl;
+            totalVAT += (oTax > 0 ? oTax - sscl : 0);
+            totalServiceCharge += oServ;
+            totalDiscount += oDisc;
+        }
 
-          if (refAmt < amt) {
-              orderCount++;
-              totalTax += oTax;
-              const calculatedSscl = oTax > 0 ? (parseFloat(o.subtotal || '0') + oServ) * (ssclPct / 100) : 0;
-              const sscl = Math.min(calculatedSscl, oTax); // Cannot exceed total tax collected
-              totalSSCL += sscl;
-              totalVAT += (oTax > 0 ? oTax - sscl : 0);
-              totalServiceCharge += oServ;
-              totalDiscount += oDisc;
-          }
+        totalAmount += amt;
+        totalAmount -= refAmt;
 
-          totalAmount += amt;
-          totalAmount -= refAmt;
+        if ((o as any).orderType === 'Dine in') typeBreakdown.DineIn++;
+        else if ((o as any).orderType === 'Online') typeBreakdown.Online++;
+        else typeBreakdown.Takeaway++;
 
-          if (o.orderType === 'Dine in') typeBreakdown.DineIn++;
-          else if (o.orderType === 'Online') typeBreakdown.Online++;
-          else typeBreakdown.Takeaway++;
+        const pm = (o as any).paymentMethod || 'Unknown';
+        if (pm.includes('|') || pm.includes(':')) {
+            const parts = pm.split('|');
+            for (const part of parts) {
+                const [method, amountStr] = part.split(':');
+                if (method && amountStr) {
+                    const splitAmt = parseFloat(amountStr);
+                    paymentBreakdown[method] = (paymentBreakdown[method] || 0) + splitAmt;
+                }
+            }
+        } else {
+            paymentBreakdown[pm] = (paymentBreakdown[pm] || 0) + amt;
+        }
 
-          const pm = o.paymentMethod || 'Unknown';
-          if (pm.includes('|') || pm.includes(':')) {
-              const parts = pm.split('|');
-              for (const part of parts) {
-                  const [method, amountStr] = part.split(':');
-                  if (method && amountStr) {
-                      const splitAmt = parseFloat(amountStr);
-                      paymentBreakdown[method] = (paymentBreakdown[method] || 0) + splitAmt;
-                  }
-              }
-          } else {
-              paymentBreakdown[pm] = (paymentBreakdown[pm] || 0) + amt;
-          }
-
-          if (refAmt > 0) {
-              const rMethod = o.refundMethod || pm; 
-              paymentBreakdown[rMethod] = (paymentBreakdown[rMethod] || 0) - refAmt;
-              refunds.push(o);
-          }
+        if (refAmt > 0) {
+            const rMethod = (o as any).refundMethod || pm; 
+            paymentBreakdown[rMethod] = (paymentBreakdown[rMethod] || 0) - refAmt;
+            const rObj = { ...o, id: (o as any)._id.toString() };
+            refunds.push(rObj);
         }
       }
 
       // Process items for item sales
-      if ((o.status === 'completed' || o.status === 'refunded') && row.item && row.product) {
-        // If the order is fully refunded, we might not count the items, but let's count all items sold.
-        // Or we can subtract refunded items. For now, we will just count all completed/refunded order items.
-        // Wait, if an order is refunded, we shouldn't count its items as "sales".
-        const isFullyRefunded = parseFloat(o.refundAmount || '0') >= parseFloat(o.totalAmount || '0');
+      if (((o as any).status === 'completed' || (o as any).status === 'refunded') && (o as any).items) {
+        const isFullyRefunded = parseFloat((o as any).refundAmount || '0') >= parseFloat((o as any).totalAmount || '0');
         if (!isFullyRefunded) {
-          const sizeStr = row.item.size ? ` (${row.item.size})` : '';
-          const itemName = `${row.product.name}${sizeStr}`;
-          const itemRev = parseFloat(row.item.price) * row.item.quantity;
-          
-          const existing = itemSalesMap.get(itemName) || { name: itemName, quantity: 0, revenue: 0 };
-          existing.quantity += row.item.quantity;
-          existing.revenue += itemRev;
-          itemSalesMap.set(itemName, existing);
+          for (const item of (o as any).items) {
+            if (item.productId) {
+              const sizeStr = item.size ? ` (${item.size})` : '';
+              const itemName = `${item.productId.name}${sizeStr}`;
+              const itemRev = parseFloat(item.price) * item.quantity;
+              
+              const existing = itemSalesMap.get(itemName) || { name: itemName, quantity: 0, revenue: 0 };
+              existing.quantity += item.quantity;
+              existing.revenue += itemRev;
+              itemSalesMap.set(itemName, existing);
+            }
+          }
         }
       }
     }
 
     const itemSales = Array.from(itemSalesMap.values()).sort((a, b) => b.quantity - a.quantity);
+
+    const safeCashDrops = rawCashDrops.map((c: any) => {
+      const { _id, ...rest } = c;
+      return {
+        ...rest,
+        id: _id.toString()
+      };
+    });
 
     return {
       totalAmount,
@@ -370,6 +339,8 @@ export async function getDashboardStats() {
       refundCount: refunds.length,
       refundAmount: refunds.reduce((sum, r) => sum + parseFloat(r.refundAmount || r.totalAmount || '0'), 0),
       itemSales,
+      totalCashDrops,
+      cashDrops: safeCashDrops,
     };
   } catch (error) {
     console.error(error);
@@ -377,7 +348,7 @@ export async function getDashboardStats() {
   }
 }
 
-export async function deleteOrder(orderId: number) {
+export async function deleteOrder(orderId: string) {
   const session = await getSession();
   if (!session) return { error: 'Unauthorized' };
 
@@ -386,8 +357,8 @@ export async function deleteOrder(orderId: number) {
   }
 
   try {
-    await db.delete(orderItems).where(eq(orderItems.orderId, orderId));
-    await db.delete(orders).where(eq(orders.id, orderId));
+    await connectDb();
+    await Order.findByIdAndDelete(orderId);
 
     revalidatePath('/');
     revalidatePath('/orders');
@@ -396,5 +367,29 @@ export async function deleteOrder(orderId: number) {
   } catch (error) {
     console.error('Failed to delete order:', error);
     return { error: 'Failed to delete order' };
+  }
+}
+
+export async function recordCashDrop(amount: number, reason: string) {
+  const session = await getSession();
+  if (!session) return { error: 'Unauthorized' };
+
+  if (!['admin', 'manager'].includes(session.role)) {
+    return { error: 'Forbidden. Only managers or admins can record cash drops.' };
+  }
+
+  try {
+    await connectDb();
+    await CashDrop.create({
+      amount: amount.toFixed(2),
+      reason: reason,
+    });
+
+    revalidatePath('/');
+    revalidatePath('/dashboard');
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to record cash drop:', error);
+    return { error: 'Failed to record cash drop' };
   }
 }

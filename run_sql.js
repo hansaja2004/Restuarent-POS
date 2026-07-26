@@ -1,0 +1,1 @@
+require('dotenv').config({path: '.env.local'}); const { neon } = require('@neondatabase/serverless'); const sql = neon(process.env.DATABASE_URL); sql.query('CREATE TABLE IF NOT EXISTS cash_drops (id serial PRIMARY KEY NOT NULL, amount numeric(10, 2) NOT NULL, reason text NOT NULL, created_at timestamp DEFAULT now());').then(() => console.log('Created')).catch(console.error);

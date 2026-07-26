@@ -1,9 +1,8 @@
 'use server';
 
-import { db } from '@/lib/db';
-import { users } from '@/lib/db/schema';
+import { connectDb } from '@/lib/db';
+import { User } from '@/lib/db/schema';
 import { revalidatePath } from 'next/cache';
-import { eq } from 'drizzle-orm';
 import { getSession } from '@/lib/auth';
 import * as bcrypt from 'bcryptjs';
 
@@ -11,8 +10,12 @@ export async function getUsers() {
   const session = await getSession();
   if (!session) return [];
 
-  return await db.query.users.findMany({
-    orderBy: (u, { asc }) => [asc(u.username)],
+  await connectDb();
+  const users = await User.find().sort({ username: 1 }).lean();
+  return users.map((u: any) => {
+    u.id = u._id.toString();
+    delete u._id;
+    return u;
   });
 }
 
@@ -28,18 +31,22 @@ export async function createUser(formData: FormData) {
   if (!username || !password) return { error: 'Missing fields' };
 
   try {
+    await connectDb();
     const hashed = await bcrypt.hash(password, 10);
-    await db.insert(users).values({ username, password: hashed, role, employeeId });
+    await User.create({ username, password: hashed, role, employeeId });
     revalidatePath('/employees');
     revalidatePath('/settings');
     return { success: true };
-  } catch (error) {
+  } catch (error: any) {
     console.error(error);
-    return { error: 'Failed to create user. Username or Employee ID may already exist.' };
+    if (error.code === 11000) {
+      return { error: 'Username or Employee ID already exists.' };
+    }
+    return { error: 'Failed to create user.' };
   }
 }
 
-export async function updateUser(id: number, formData: FormData) {
+export async function updateUser(id: string, formData: FormData) {
   const session = await getSession();
   if (session?.role !== 'admin') return { error: 'Unauthorized' };
 
@@ -50,20 +57,21 @@ export async function updateUser(id: number, formData: FormData) {
   if (!username || !role) return { error: 'Missing fields' };
 
   try {
-    await db
-      .update(users)
-      .set({ username, role, employeeId })
-      .where(eq(users.id, id));
+    await connectDb();
+    await User.findByIdAndUpdate(id, { username, role, employeeId });
     revalidatePath('/employees');
     revalidatePath('/settings');
     return { success: true };
-  } catch (error) {
+  } catch (error: any) {
     console.error(error);
-    return { error: 'Failed to update user. Username or Employee ID may be taken.' };
+    if (error.code === 11000) {
+      return { error: 'Username or Employee ID already exists.' };
+    }
+    return { error: 'Failed to update user.' };
   }
 }
 
-export async function changeUserPassword(id: number, newPassword: string) {
+export async function changeUserPassword(id: string, newPassword: string) {
   const session = await getSession();
   // Admin can change anyone; users can change their own
   if (!session || (session.role !== 'admin' && session.userId !== id)) {
@@ -75,8 +83,9 @@ export async function changeUserPassword(id: number, newPassword: string) {
   }
 
   try {
+    await connectDb();
     const hashed = await bcrypt.hash(newPassword, 10);
-    await db.update(users).set({ password: hashed }).where(eq(users.id, id));
+    await User.findByIdAndUpdate(id, { password: hashed });
     revalidatePath('/settings');
     return { success: true };
   } catch (error) {
@@ -85,7 +94,7 @@ export async function changeUserPassword(id: number, newPassword: string) {
   }
 }
 
-export async function deleteUser(id: number) {
+export async function deleteUser(id: string) {
   const session = await getSession();
   if (session?.role !== 'admin') return { error: 'Unauthorized' };
 
@@ -93,7 +102,8 @@ export async function deleteUser(id: number) {
   if (session.userId === id) return { error: 'Cannot delete your own account' };
 
   try {
-    await db.delete(users).where(eq(users.id, id));
+    await connectDb();
+    await User.findByIdAndDelete(id);
     revalidatePath('/employees');
     revalidatePath('/settings');
     return { success: true };

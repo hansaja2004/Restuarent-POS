@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useConfig } from './ConfigContext';
+import { recordCashDrop } from '@/app/actions/orders';
 
 interface Props {
   session: any;
@@ -44,10 +45,35 @@ interface Props {
 }
 
 export default function DashboardClient({ session, orders, stats }: Props) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'item-sales' | 'orders' | 'refunds'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'item-sales' | 'orders' | 'refunds' | 'cash-drops'>('overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [isPending, startTransition] = useTransition();
   const [refundLogs, setRefundLogs] = useState<any[]>([]);
+  const [showCashDropModal, setShowCashDropModal] = useState(false);
+  const [cashDropAmount, setCashDropAmount] = useState('');
+  const [cashDropReason, setCashDropReason] = useState('Bank Deposit');
+  const [isSubmittingCashDrop, setIsSubmittingCashDrop] = useState(false);
+
+  const handleCashDropSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amount = parseFloat(cashDropAmount);
+    if (isNaN(amount) || amount <= 0) {
+      alert('Please enter a valid amount.');
+      return;
+    }
+    setIsSubmittingCashDrop(true);
+    const res = await recordCashDrop(amount, cashDropReason);
+    setIsSubmittingCashDrop(false);
+    
+    if (res.error) {
+      alert(res.error);
+    } else {
+      setShowCashDropModal(false);
+      setCashDropAmount('');
+      alert(`Successfully recorded a cash drop of Rs. ${amount.toFixed(2)}`);
+      window.location.reload();
+    }
+  };
   const { config } = useConfig();
 
   useEffect(() => {
@@ -237,6 +263,7 @@ export default function DashboardClient({ session, orders, stats }: Props) {
         items: o.cartItems || [],
         paymentMethod: o.paymentMethod || 'Cash',
         status: o.status,
+        customerName: o.customerName,
       };
 
       if (config.printerType === 'mock') {
@@ -245,12 +272,12 @@ export default function DashboardClient({ session, orders, stats }: Props) {
       }
       if (config.printerType === 'browser') {
         const { printHTMLReceipt } = await import('@/lib/escpos');
-        printHTMLReceipt(mappedOrder, config, session.username, true);
+        printHTMLReceipt(mappedOrder, config, printCashier, true);
         return;
       }
       
       const { compileReceiptESC } = await import('@/lib/escpos');
-      const bytes = compileReceiptESC(mappedOrder, config, session.username, true);
+      const bytes = compileReceiptESC(mappedOrder, config, printCashier, true);
 
       if (config.printerType === 'network') {
         if (!config.networkIp || !config.networkPort) return alert('No network printer configured.');
@@ -270,7 +297,7 @@ export default function DashboardClient({ session, orders, stats }: Props) {
     }
   };
 
-  const tabBtn = (id: 'overview' | 'item-sales' | 'orders' | 'refunds', label: string) => (
+  const tabBtn = (id: 'overview' | 'item-sales' | 'orders' | 'refunds' | 'cash-drops', label: string) => (
     <button
       onClick={() => setActiveTab(id)}
       className={`px-4 py-2 font-semibold text-sm rounded-lg transition-all ${
@@ -295,6 +322,7 @@ export default function DashboardClient({ session, orders, stats }: Props) {
           {tabBtn('item-sales', 'Item Sales')}
           {tabBtn('orders', 'Daily Order List')}
           {tabBtn('refunds', 'Refund History')}
+          {tabBtn('cash-drops', 'Cash Drops History')}
           
           <div className="ml-4 flex gap-2">
             <button
@@ -317,6 +345,12 @@ export default function DashboardClient({ session, orders, stats }: Props) {
               <Download size={14} /> Export Report
             </button>
             <button
+              onClick={() => setShowCashDropModal(true)}
+              className="px-4 py-2 bg-amber-500 text-white font-semibold text-sm rounded-lg hover:bg-amber-600 transition-all shadow flex items-center gap-2"
+            >
+              <Banknote size={14} /> Record Cash Drop
+            </button>
+            <button
               onClick={handlePrintSummary}
               className="px-4 py-2 bg-teal-600 text-white font-semibold text-sm rounded-lg hover:bg-teal-700 transition-all shadow flex items-center gap-2"
             >
@@ -328,160 +362,227 @@ export default function DashboardClient({ session, orders, stats }: Props) {
 
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-            <div className="bg-gradient-to-br from-teal-500 to-emerald-600 rounded-2xl shadow-lg p-6 text-white relative overflow-hidden">
+          {/* Top Metric Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {/* Hero Revenue Card */}
+            <div className="lg:col-span-2 bg-gradient-to-br from-teal-500 via-emerald-600 to-teal-700 rounded-2xl shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300 p-8 text-white relative overflow-hidden group">
+              <div className="absolute top-0 right-0 p-6 opacity-20 group-hover:scale-110 transition-transform duration-500">
+                <DollarSign size={100} />
+              </div>
               <div className="relative z-10">
-                <p className="text-teal-100 font-medium text-sm flex items-center gap-2">
-                  <DollarSign size={16} /> Total Revenue
+                <p className="text-teal-50 font-medium text-sm flex items-center gap-2 uppercase tracking-wider">
+                  <Banknote size={18} /> Total Revenue
                 </p>
-                <h3 className="text-3xl font-bold mt-2">Rs. {s.totalAmount.toLocaleString()}</h3>
-                <p className="text-teal-100 text-xs mt-2 flex items-center gap-1">
-                  Today's total (After refunds)
-                </p>
+                <h3 className="text-5xl font-extrabold mt-3 tracking-tight">Rs. {s.totalAmount.toLocaleString()}</h3>
+                <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-xs font-semibold text-white">
+                  <CheckCircle2 size={14} /> Today's Net (After refunds)
+                </div>
               </div>
             </div>
             
-            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 relative overflow-hidden">
-              <p className="text-gray-500 font-medium text-sm flex items-center gap-2">
-                <ShoppingBag size={16} className="text-blue-500" /> Completed Orders
-              </p>
-              <h3 className="text-3xl font-bold text-gray-900 mt-2">{s.orderCount}</h3>
-              <p className="text-gray-400 text-xs mt-2">Across all order types</p>
+            <div className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-md rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 p-6 relative overflow-hidden group">
+              <div className="flex justify-between items-start">
+                <div>
+                  <p className="text-gray-500 dark:text-gray-400 font-medium text-xs uppercase tracking-wider mb-2">Orders</p>
+                  <h3 className="text-4xl font-bold text-gray-900 dark:text-gray-100 tracking-tight">{s.orderCount}</h3>
+                </div>
+                <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:scale-110 transition-transform">
+                  <ShoppingBag size={24} />
+                </div>
+              </div>
+              <p className="text-gray-400 text-xs mt-4 font-medium">Across all order types</p>
             </div>
 
-            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 relative overflow-hidden">
-              <p className="text-gray-500 font-medium text-sm flex items-center gap-2">
-                <Undo2 size={16} className="text-red-500" /> Refunds Issued
-              </p>
-              <h3 className="text-3xl font-bold text-gray-900 mt-2">{s.refundCount}</h3>
-              <p className="text-red-500 text-xs mt-2 font-semibold">
+            <div className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-md rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 p-6 relative overflow-hidden group">
+              <div className="flex justify-between items-start">
+                <div>
+                  <p className="text-gray-500 dark:text-gray-400 font-medium text-xs uppercase tracking-wider mb-2">Refunds</p>
+                  <h3 className="text-4xl font-bold text-gray-900 dark:text-gray-100 tracking-tight">{s.refundCount}</h3>
+                </div>
+                <div className="w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-900/30 flex items-center justify-center text-red-600 dark:text-red-400 group-hover:scale-110 transition-transform">
+                  <Undo2 size={24} />
+                </div>
+              </div>
+              <p className="text-red-500 text-xs mt-4 font-semibold">
                 Rs. {s.refundAmount.toLocaleString()} refunded
               </p>
             </div>
-
-            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 relative overflow-hidden">
-              <p className="text-gray-500 font-medium text-sm flex items-center gap-2">
+            
+            <div className="lg:col-span-2 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 p-6 flex flex-col justify-between">
+              <p className="text-gray-500 dark:text-gray-400 font-medium text-xs uppercase tracking-wider mb-2 flex items-center gap-2">
                 <TicketPercent size={16} className="text-purple-500" /> Taxes & Fees
               </p>
-              {(config.enableVAT_Takeaway || config.enableVAT_DineIn || config.enableVAT_Online || (s.totalVAT > 0)) && (
-                <h3 className="text-xl font-bold text-gray-900 mt-2">
-                  <span className="text-sm text-gray-500 font-normal">VAT:</span> Rs. {(s.totalVAT || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </h3>
-              )}
-              {(config.enableSSCL_Takeaway || config.enableSSCL_DineIn || config.enableSSCL_Online || (s.totalSSCL > 0)) && (
-                <h3 className="text-xl font-bold text-gray-900 mt-1">
-                  <span className="text-sm text-gray-500 font-normal">SSCL:</span> Rs. {(s.totalSSCL || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </h3>
-              )}
-              {(config.enableServiceCharge_Takeaway || config.enableServiceCharge_DineIn || config.enableServiceCharge_Online || (s.totalServiceCharge > 0)) && (
-                <h3 className="text-xl font-bold text-gray-900 mt-1">
-                  <span className="text-sm text-gray-500 font-normal">SVC:</span> Rs. {(s.totalServiceCharge || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </h3>
-              )}
+              <div className="grid grid-cols-3 gap-4 mt-2">
+                {(config.enableVAT_Takeaway || config.enableVAT_DineIn || config.enableVAT_Online || (s.totalVAT > 0)) && (
+                  <div>
+                    <p className="text-xs text-gray-400 mb-1">VAT</p>
+                    <h3 className="text-lg md:text-xl font-bold text-gray-900 dark:text-gray-100">
+                      Rs. {(s.totalVAT || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </h3>
+                  </div>
+                )}
+                {(config.enableSSCL_Takeaway || config.enableSSCL_DineIn || config.enableSSCL_Online || (s.totalSSCL > 0)) && (
+                  <div>
+                    <p className="text-xs text-gray-400 mb-1">SSCL</p>
+                    <h3 className="text-lg md:text-xl font-bold text-gray-900 dark:text-gray-100">
+                      Rs. {(s.totalSSCL || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </h3>
+                  </div>
+                )}
+                {(config.enableServiceCharge_Takeaway || config.enableServiceCharge_DineIn || config.enableServiceCharge_Online || (s.totalServiceCharge > 0)) && (
+                  <div>
+                    <p className="text-xs text-gray-400 mb-1">SVC</p>
+                    <h3 className="text-lg md:text-xl font-bold text-gray-900 dark:text-gray-100">
+                      Rs. {(s.totalServiceCharge || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </h3>
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 relative overflow-hidden">
-              <p className="text-gray-500 font-medium text-sm flex items-center gap-2">
-                <TicketPercent size={16} className="text-yellow-500" /> Discounts Given
-              </p>
-              <h3 className="text-3xl font-bold text-gray-900 mt-2">Rs. {(s.totalDiscount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
-              <p className="text-yellow-600 text-xs mt-2 font-semibold">
+            <div className="lg:col-span-2 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 p-6 flex flex-col justify-between group">
+               <div className="flex justify-between items-start">
+                <div>
+                  <p className="text-gray-500 dark:text-gray-400 font-medium text-xs uppercase tracking-wider mb-2">Discounts Given</p>
+                  <h3 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-gray-100 tracking-tight">Rs. {(s.totalDiscount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+                </div>
+                <div className="w-12 h-12 rounded-2xl bg-yellow-50 dark:bg-yellow-900/30 flex items-center justify-center text-yellow-600 dark:text-yellow-400 group-hover:scale-110 transition-transform">
+                  <TicketPercent size={24} />
+                </div>
+              </div>
+              <p className="text-yellow-600 text-xs mt-4 font-semibold">
                 Customer Discounts Applied
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
-              <h2 className="text-lg font-bold text-gray-900 mb-6 flex items-center gap-2">
+            <div className="bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-6 hover:shadow-md transition-shadow">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-6 flex items-center gap-2">
                 <Wallet className="text-blue-500" size={20} /> Payment Breakdown
               </h2>
-              <div className="space-y-4">
+              <div className="space-y-6">
                 {Object.entries(s.paymentBreakdown).map(([method, amount]) => {
                   let icon = <Banknote size={20} />;
-                  let bg = "bg-emerald-100 text-emerald-600";
+                  let bg = "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400";
+                  let barColor = "bg-emerald-500";
                   let title = method;
                   let desc = "Payment";
                   if (method.toLowerCase().includes('card')) {
                     icon = <CreditCard size={20} />;
-                    bg = "bg-blue-100 text-blue-600";
+                    bg = "bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400";
+                    barColor = "bg-blue-500";
                     desc = "Credit / Debit";
                   } else if (method.toLowerCase().includes('qr')) {
                     icon = <QrCode size={20} />;
-                    bg = "bg-purple-100 text-purple-600";
+                    bg = "bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400";
+                    barColor = "bg-purple-500";
                     desc = "Digital Transfer";
                   }
 
+                  const pct = s.totalAmount ? Math.round((Number(amount) / s.totalAmount) * 100) : 0;
+
                   return (
-                    <div key={method} className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center ${bg}`}>
-                          {icon}
+                    <div key={method} className="group">
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <div className={`w-10 h-10 flex-shrink-0 rounded-full flex items-center justify-center transition-transform group-hover:scale-110 ${bg}`}>
+                            {icon}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-gray-900 dark:text-gray-100 truncate">{title}</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{desc}</p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="font-semibold text-gray-900">{title}</p>
-                          <p className="text-xs text-gray-500">{desc}</p>
+                        <div className="text-right flex-shrink-0 ml-4">
+                          <p className="font-bold text-gray-900 dark:text-gray-100">Rs. {Number(amount).toLocaleString()}</p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">{pct}%</p>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <p className="font-bold text-gray-900">Rs. {Number(amount).toLocaleString()}</p>
-                        <p className="text-xs text-gray-500">{s.totalAmount ? Math.round((Number(amount) / s.totalAmount) * 100) : 0}%</p>
+                      <div className="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-1.5 overflow-hidden">
+                        <div className={`h-1.5 rounded-full ${barColor} transition-all duration-1000 ease-out`} style={{ width: `${pct}%` }}></div>
                       </div>
                     </div>
                   );
                 })}
+                
+                  {/* Cash Drop and Net Expected Cash */}
+                  <div className="border-t border-gray-100 dark:border-gray-800 pt-5 mt-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <div className="w-10 h-10 flex-shrink-0 rounded-full flex items-center justify-center bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400">
+                          <Banknote size={20} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-gray-900 dark:text-gray-100 truncate">Cash Deposited (Drops)</p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 truncate">Removed from drawer</p>
+                        </div>
+                      </div>
+                      <div className="text-right flex-shrink-0 ml-4">
+                        <p className="font-bold text-amber-600 dark:text-amber-400">- Rs. {Number(s.totalCashDrops || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-800/50 dark:to-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700 shadow-inner">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <div className="w-10 h-10 flex-shrink-0 rounded-full flex items-center justify-center bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
+                          <Wallet size={20} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-bold text-gray-900 dark:text-gray-100 truncate">Expected Cash In Drawer</p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 truncate">Cash Payments minus Drops</p>
+                        </div>
+                      </div>
+                      <div className="text-right flex-shrink-0 ml-4">
+                        <p className="font-extrabold text-gray-900 dark:text-white text-xl tracking-tight">Rs. {((Number(s.paymentBreakdown?.Cash) || 0) - Number(s.totalCashDrops || 0)).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</p>
+                      </div>
+                    </div>
+                  </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
-              <h2 className="text-lg font-bold text-gray-900 mb-6 flex items-center gap-2">
+            <div className="bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-6 hover:shadow-md transition-shadow">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-6 flex items-center gap-2">
                 <UtensilsCrossed className="text-orange-500" size={20} /> Order Types
               </h2>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center text-orange-600">
-                      <ShoppingBag size={20} />
-                    </div>
-                    <div>
-                      <p className="font-semibold text-gray-900">Takeaway Orders</p>
-                      <p className="text-xs text-gray-500">Counter pickups</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-gray-900">{s.typeBreakdown.Takeaway} Orders</p>
-                  </div>
-                </div>
+              <div className="space-y-6">
+                {(() => {
+                  const totalOrders = s.typeBreakdown.Takeaway + s.typeBreakdown.DineIn + s.typeBreakdown.Online;
+                  
+                  const renderOrderType = (label, desc, count, icon, bgClass, barClass) => {
+                    const pct = totalOrders ? Math.round((count / totalOrders) * 100) : 0;
+                    return (
+                      <div className="group">
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="flex items-center gap-3 flex-1 min-w-0">
+                            <div className={`w-10 h-10 flex-shrink-0 rounded-full ${bgClass} flex items-center justify-center transition-transform group-hover:scale-110`}>
+                              {icon}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-gray-900 dark:text-gray-100 truncate">{label}</p>
+                              <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{desc}</p>
+                            </div>
+                          </div>
+                          <div className="text-right flex-shrink-0 ml-4">
+                            <p className="font-bold text-gray-900 dark:text-gray-100">{count} Orders</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">{pct}%</p>
+                          </div>
+                        </div>
+                        <div className="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-1.5 overflow-hidden">
+                          <div className={`h-1.5 rounded-full ${barClass} transition-all duration-1000 ease-out`} style={{ width: `${pct}%` }}></div>
+                        </div>
+                      </div>
+                    )
+                  };
 
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-teal-100 flex items-center justify-center text-teal-600">
-                      <UtensilsCrossed size={20} />
-                    </div>
-                    <div>
-                      <p className="font-semibold text-gray-900">Dine-in Orders</p>
-                      <p className="text-xs text-gray-500">In-house dining</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-gray-900">{s.typeBreakdown.DineIn} Orders</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-cyan-100 flex items-center justify-center text-cyan-600">
-                      <PhoneCall size={20} />
-                    </div>
-                    <div>
-                      <p className="font-semibold text-gray-900">Online Orders</p>
-                      <p className="text-xs text-gray-500">Web / App integrations</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-gray-900">{s.typeBreakdown.Online} Orders</p>
-                  </div>
-                </div>
+                  return (
+                    <>
+                      {renderOrderType("Takeaway Orders", "Counter pickups", s.typeBreakdown.Takeaway, <ShoppingBag size={20} />, "bg-orange-100 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400", "bg-orange-500")}
+                      {renderOrderType("Dine-in Orders", "In-house dining", s.typeBreakdown.DineIn, <UtensilsCrossed size={20} />, "bg-teal-100 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400", "bg-teal-500")}
+                      {renderOrderType("Online Orders", "Web / App integrations", s.typeBreakdown.Online, <PhoneCall size={20} />, "bg-cyan-100 dark:bg-cyan-900/30 text-cyan-600 dark:text-cyan-400", "bg-cyan-500")}
+                    </>
+                  )
+                })()}
               </div>
             </div>
           </div>
@@ -640,6 +741,108 @@ export default function DashboardClient({ session, orders, stats }: Props) {
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+      {activeTab === 'cash-drops' && (
+        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+            <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+              <Banknote size={18} className="text-amber-600" /> Cash Drops History
+            </h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm text-gray-600">
+              <thead className="bg-gray-50 border-b border-gray-100 text-gray-700">
+                <tr>
+                  <th className="px-5 py-4 font-bold">Time</th>
+                  <th className="px-5 py-4 font-bold">Reason</th>
+                  <th className="px-5 py-4 font-bold text-right text-amber-600">Amount (Rs.)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {s.cashDrops && s.cashDrops.length > 0 ? (
+                  s.cashDrops.map((drop, idx) => (
+                    <tr key={idx} className="hover:bg-amber-50 transition-colors">
+                      <td className="px-5 py-3 font-mono text-gray-900">
+                        {new Date(drop.createdAt).toLocaleString()}
+                      </td>
+                      <td className="px-5 py-3 text-gray-900 font-semibold">
+                        {drop.reason}
+                      </td>
+                      <td className="px-5 py-3 font-bold text-right text-amber-600">
+                        Rs. {Number(drop.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={3} className="px-5 py-8 text-center text-gray-500 font-medium">
+                      No cash drops recorded today.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Cash Drop Modal */}
+      {showCashDropModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-[440px] p-6 space-y-4">
+            <h2 className="text-xl font-bold text-amber-600 flex items-center gap-2 border-b border-gray-100 dark:border-gray-800 pb-3">
+              <Banknote size={20} /> Record Cash Drop
+            </h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              Use this to record cash taken out of the drawer during business hours.
+            </p>
+            <form onSubmit={handleCashDropSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">Amount Taken (Rs.) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  autoFocus
+                  className="w-full border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-all font-mono font-bold"
+                  value={cashDropAmount}
+                  onChange={(e) => setCashDropAmount(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">Reason *</label>
+                <select
+                  required
+                  value={cashDropReason}
+                  onChange={(e) => setCashDropReason(e.target.value)}
+                  className="w-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 rounded-lg p-2.5 text-sm focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-all"
+                >
+                  <option value="Bank Deposit">Bank Deposit</option>
+                  <option value="Owner Withdrew">Owner Withdrew</option>
+                  <option value="Petty Cash Purchase">Petty Cash Purchase</option>
+                  <option value="Change Exchange">Change Exchange</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCashDropModal(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-semibold transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingCashDrop}
+                  className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold shadow-md transition-all disabled:opacity-50"
+                >
+                  {isSubmittingCashDrop ? 'Recording...' : 'Confirm Drop'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

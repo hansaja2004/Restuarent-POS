@@ -16,7 +16,7 @@ export default async function MenuPage() {
   ]);
 
   return (
-    <div className="flex h-screen bg-gray-100">
+    <div className="flex h-screen bg-gray-100 dark:bg-gray-800">
       <Sidebar role={session.role} />
       <div className="flex-1 overflow-y-auto">
         <MenuClient

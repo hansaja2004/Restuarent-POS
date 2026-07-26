@@ -1,9 +1,8 @@
 'use server';
 
-import { db } from '@/lib/db';
+import { connectDb } from '@/lib/db';
 import net from 'net';
-import { posConfig, orders, orderItems } from '@/lib/db/schema';
-import { eq } from 'drizzle-orm';
+import { PosConfig, Order } from '@/lib/db/schema';
 import { getSession } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
 import type { TaxConfig } from '@/lib/escpos';
@@ -15,41 +14,13 @@ export async function getServerConfig(): Promise<Partial<TaxConfig>> {
   if (!session) return {};
 
   try {
-    const row = await db.query.posConfig.findFirst({
-      where: eq(posConfig.key, CONFIG_KEY),
-    });
+    await connectDb();
+    const row = await PosConfig.findOne({ key: CONFIG_KEY });
     if (row) {
       return JSON.parse(row.value) as Partial<TaxConfig>;
     }
   } catch (err) {
     console.error('Failed to fetch server config:', err);
-  }
-  return {};
-}
-
-// Fetches non-sensitive / server-only config for the public landing page (does not require session)
-export async function getPublicLandingConfig(): Promise<Partial<TaxConfig>> {
-  try {
-    const row = await db.query.posConfig.findFirst({
-      where: eq(posConfig.key, CONFIG_KEY),
-    });
-    if (row) {
-      const fullConfig = JSON.parse(row.value) as Partial<TaxConfig>;
-      return {
-        storeStatusOverride: fullConfig.storeStatusOverride,
-        autoOpenTime: fullConfig.autoOpenTime,
-        autoCloseTime: fullConfig.autoCloseTime,
-        googlePlacesApiKey: fullConfig.googlePlacesApiKey,
-        googlePlaceId: fullConfig.googlePlaceId,
-        landingActivities: fullConfig.landingActivities,
-        landingGallery: fullConfig.landingGallery,
-        landingHoursList: fullConfig.landingHoursList,
-        landingHoursBanner: fullConfig.landingHoursBanner,
-        landingHeroImage: fullConfig.landingHeroImage,
-      };
-    }
-  } catch (err) {
-    console.error('Failed to fetch public landing config:', err);
   }
   return {};
 }
@@ -61,17 +32,14 @@ export async function saveServerConfig(data: TaxConfig) {
   }
 
   try {
-    const existing = await db.query.posConfig.findFirst({
-      where: eq(posConfig.key, CONFIG_KEY),
-    });
-
+    await connectDb();
     const value = JSON.stringify(data);
 
-    if (existing) {
-      await db.update(posConfig).set({ value }).where(eq(posConfig.key, CONFIG_KEY));
-    } else {
-      await db.insert(posConfig).values({ key: CONFIG_KEY, value });
-    }
+    await PosConfig.findOneAndUpdate(
+      { key: CONFIG_KEY },
+      { key: CONFIG_KEY, value },
+      { upsert: true, new: true }
+    );
 
     revalidatePath('/');
     return { success: true };
@@ -88,11 +56,11 @@ export async function resetDashboardTime() {
   }
 
   try {
+    await connectDb();
     const key = 'dashboard_start_time';
     const newTime = new Date().toISOString();
-    const existing = await db.query.posConfig.findFirst({
-      where: eq(posConfig.key, key),
-    });
+    
+    const existing = await PosConfig.findOne({ key });
 
     // Record the past shift if there was an active one
     if (existing && existing.value) {
@@ -100,9 +68,7 @@ export async function resetDashboardTime() {
       const shiftEnd = newTime;
       
       const shiftsKey = 'past_shifts';
-      const shiftsRow = await db.query.posConfig.findFirst({
-        where: eq(posConfig.key, shiftsKey),
-      });
+      const shiftsRow = await PosConfig.findOne({ key: shiftsKey });
 
       const pastShifts = shiftsRow ? JSON.parse(shiftsRow.value) : [];
       pastShifts.unshift({
@@ -112,18 +78,18 @@ export async function resetDashboardTime() {
       }); // unshift to keep newest first
 
       const shiftsValue = JSON.stringify(pastShifts);
-      if (shiftsRow) {
-        await db.update(posConfig).set({ value: shiftsValue }).where(eq(posConfig.key, shiftsKey));
-      } else {
-        await db.insert(posConfig).values({ key: shiftsKey, value: shiftsValue });
-      }
+      await PosConfig.findOneAndUpdate(
+        { key: shiftsKey },
+        { key: shiftsKey, value: shiftsValue },
+        { upsert: true }
+      );
     }
 
-    if (existing) {
-      await db.update(posConfig).set({ value: newTime }).where(eq(posConfig.key, key));
-    } else {
-      await db.insert(posConfig).values({ key, value: newTime });
-    }
+    await PosConfig.findOneAndUpdate(
+      { key },
+      { key, value: newTime },
+      { upsert: true }
+    );
 
     revalidatePath('/dashboard');
     revalidatePath('/reports');
@@ -141,19 +107,18 @@ export async function wipeAllTransactions() {
   }
 
   try {
-    // Delete all order items first to satisfy foreign key constraints
-    await db.delete(orderItems);
-    // Then delete all orders
-    await db.delete(orders);
+    await connectDb();
+    
+    // With MongoDB and embedded documents, we just delete orders
+    await Order.deleteMany({});
     
     // Also reset the dashboard time so it starts fresh
     const key = 'dashboard_start_time';
-    const existing = await db.query.posConfig.findFirst({
-      where: eq(posConfig.key, key),
-    });
-    if (existing) {
-      await db.update(posConfig).set({ value: new Date().toISOString() }).where(eq(posConfig.key, key));
-    }
+    await PosConfig.findOneAndUpdate(
+      { key },
+      { key, value: new Date().toISOString() },
+      { upsert: true }
+    );
 
     revalidatePath('/dashboard');
     revalidatePath('/orders');

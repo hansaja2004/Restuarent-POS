@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 const secretKey = process.env.JWT_SECRET || 'super-secret-jwt-key';
 const encodedKey = new TextEncoder().encode(secretKey);
 
-export async function signToken(payload: { userId: number; role: string; username: string }) {
+export async function signToken(payload: { userId: string; role: string; username: string }) {
   return new SignJWT(payload)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
@@ -15,7 +15,7 @@ export async function signToken(payload: { userId: number; role: string; usernam
 export async function verifyToken(token: string) {
   try {
     const { payload } = await jwtVerify(token, encodedKey);
-    return payload as { userId: number; role: string; username: string };
+    return payload as { userId: string; role: string; username: string };
   } catch (error) {
     return null;
   }

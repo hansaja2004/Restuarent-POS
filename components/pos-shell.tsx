@@ -6,7 +6,7 @@ import CartPanel, { type CartItem } from '@/components/cart-panel'
 import ProductList, { type Product, type ProductSize } from '@/components/product-list'
 
 type Category = {
-  id: number
+  id: string
   name: string
 }
 

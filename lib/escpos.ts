@@ -97,16 +97,7 @@ export interface TaxConfig {
   enableVAT_Takeaway?: boolean;
   enableVAT_DineIn?: boolean;
   enableVAT_Online?: boolean;
-  storeStatusOverride?: 'auto' | 'open' | 'closed';
-  autoOpenTime?: string;
-  autoCloseTime?: string;
-  googlePlacesApiKey?: string;
-  googlePlaceId?: string;
-  landingActivities?: { title: string; description: string; image: string }[];
-  landingGallery?: { src: string; alt: string; size: 'large' | 'medium' }[];
-  landingHoursList?: { label: string; hours: string }[];
-  landingHoursBanner?: string;
-  landingHeroImage?: string;
+
   enableCustomerDiscount?: boolean;
   customerDiscountAmount?: number;
 }
@@ -174,7 +165,7 @@ export const compileReceiptESC = (
 
   // Header
   builder.alignCenter();
-  if (config.receiptLogoEsc && config.receiptLogoEsc.length > 0) {
+  if (config.receiptLogoUrl && config.receiptLogoEsc && config.receiptLogoEsc.length > 0) {
     builder.addBytes(config.receiptLogoEsc);
   }
   builder.boldOn();
